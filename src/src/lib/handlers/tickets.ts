@@ -13,7 +13,14 @@ import {
   notifyTicketAssigned,
   refreshAllAgentBadges,
 } from '#/lib/notifications'
-import { getBotConfig, getPortalSettings, listCannedResponses, listQueues, listSlaPolicies } from '#/lib/repo/settings'
+import {
+  getBotConfig,
+  getPortalSettings,
+  listCannedResponses,
+  listQueues,
+  listSlaPolicies,
+  recordKnownAdminAgentId,
+} from '#/lib/repo/settings'
 import {
   addTicketComment,
   buildTicketsCsv,
@@ -55,8 +62,11 @@ export async function handleGetMe(request: Request): Promise<Response> {
   if (user instanceof Response) return user
 
   const token = tokenFrom(request)
-  if (user.isAgent && token && !getBotConfig().token) {
-    void ensureBot(token)
+  if (user.isAgent) {
+    recordKnownAdminAgentId(user.userid)
+    if (token && !getBotConfig().token) {
+      void ensureBot(token)
+    }
   }
 
   return Response.json({

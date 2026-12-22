@@ -379,9 +379,14 @@ export async function syncUserBadge(userid: number, count: number): Promise<void
   }
 }
 
-/** 构造 DooTask 聊天卡片内的 open-micro-app 按钮（复用主入口 home + ticketId） */
-export function buildOpenTicketCard(ticketId: string, label: string): string {
+/** 构造 DooTask 聊天卡片内的 open-micro-app 按钮（复用主入口 home） */
+export function buildOpenTicketCard(
+  ticketId: string | null | undefined,
+  label: string,
+): string {
   const id = appId()
-  const encoded = JSON.stringify({ ticketId })
+  const cleanId = ticketId?.trim() ?? ''
+  const query = cleanId ? { ticketId: cleanId } : { tab: 'tickets' }
+  const encoded = JSON.stringify(query)
   return `> <div class="open-micro-app" data-app-id="${id}" data-app-key="home" data-app-query='${encoded}'>${label}</div>`
 }

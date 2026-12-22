@@ -99,14 +99,22 @@ function HelpdeskHomePage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [portalModalOpen, setPortalModalOpen] = useState(false)
 
-  // 消费机器人消息卡片跳转参数 ?ticketId=... 后清理 URL，防止刷新重复打开
+  // 消费机器人消息卡片跳转参数（ticketId / tab），无论值是否为空均清理 URL 防止刷新重复触发
   useEffect(() => {
     if (typeof window === 'undefined') return
     const url = new URL(window.location.href)
-    const tid = url.searchParams.get('ticketId')
-    if (tid) {
-      setSelectedTicketId(tid)
+    const hasTicketId = url.searchParams.has('ticketId')
+    const hasTab = url.searchParams.has('tab')
+    if (hasTicketId || hasTab) {
+      const tid = url.searchParams.get('ticketId')?.trim() ?? ''
+      const tab = url.searchParams.get('tab')?.trim() ?? ''
+      if (tid) {
+        setSelectedTicketId(tid)
+      } else if (tab === 'tickets') {
+        setMainTab('workbench')
+      }
       url.searchParams.delete('ticketId')
+      url.searchParams.delete('tab')
       window.history.replaceState({}, '', url.pathname + url.search + url.hash)
     }
   }, [])

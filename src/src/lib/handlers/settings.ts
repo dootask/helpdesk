@@ -10,6 +10,7 @@ import {
   listCannedResponses,
   listQueues,
   listSlaPolicies,
+  recordKnownAdminAgentId,
   updateCannedResponse,
   updatePortalSettings,
   updateQueue,
@@ -196,13 +197,14 @@ export async function handleTestBotNotify(request: Request): Promise<Response> {
   const user = await requireAgent(request)
   if (user instanceof Response) return user
 
+  recordKnownAdminAgentId(user.userid)
   const token = tokenFrom(request)
   const md = [
     `**【工单中心】机器人通知测试**`,
     `- **触发人**：${user.nickname}`,
     `- **状态**：机器人通知通道运行正常，新工单与 SLA 告警将实时推送至此对话。`,
     '',
-    buildOpenTicketCard('', '打开工单中心'),
+    buildOpenTicketCard(null, '打开工单中心'),
   ].join('\n')
 
   const ok = await notifyUser(user.userid, md, token)

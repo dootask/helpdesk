@@ -5,6 +5,7 @@ import {
   notifyUser,
   syncUserBadge,
 } from '#/lib/dootask-server'
+import { getKnownAdminAgentIds } from '#/lib/repo/settings'
 import {
   countAgentPendingTickets,
   getKnownAssigneeIds,
@@ -25,8 +26,11 @@ function getAlertRecipients(ticket: {
   if (ticket.assigneeId && ticket.assigneeId > 0) {
     return [ticket.assigneeId]
   }
-  const configured = getConfiguredAgentIds()
-  if (configured.length > 0) return configured.slice(0, 15)
+  const merged = new Set<number>([
+    ...getConfiguredAgentIds(),
+    ...getKnownAdminAgentIds(),
+  ])
+  if (merged.size > 0) return Array.from(merged).slice(0, 15)
   const known = getKnownAssigneeIds()
   return known.slice(0, 15)
 }
@@ -36,6 +40,7 @@ export async function refreshAllAgentBadges(
 ): Promise<void> {
   const ids = new Set<number>([
     ...getConfiguredAgentIds(),
+    ...getKnownAdminAgentIds(),
     ...getKnownAssigneeIds(),
     ...extraUserIds.filter((id) => Number.isInteger(id) && id > 0),
   ])

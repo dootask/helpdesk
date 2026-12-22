@@ -40,6 +40,38 @@ export function setBotConfig(cfg: BotConfig): void {
   ).run(JSON.stringify(cfg))
 }
 
+/** 读取已访问过工作台的默认坐席/管理员 userid 列表（HELPDESK_AGENT_USER_IDS 留空时的兜底通知收件人） */
+export function getKnownAdminAgentIds(): Array<number> {
+  const db = getDb()
+  const row = db
+    .prepare("SELECT value FROM sys_settings WHERE key = 'known_admin_agent_ids'")
+    .get() as { value: string } | undefined
+  if (!row) return []
+  try {
+    const parsed = JSON.parse(row.value)
+    if (!Array.isArray(parsed)) return []
+    const unique = new Set<number>()
+    for (const v of parsed) {
+      const id = Number(v)
+      if (Number.isInteger(id) && id > 0) unique.add(id)
+    }
+    return Array.from(unique)
+  } catch {
+    return []
+  }
+}
+
+export function recordKnownAdminAgentId(userid: number): void {
+  if (!Number.isInteger(userid) || userid <= 0) return
+  const existing = getKnownAdminAgentIds()
+  if (existing.includes(userid)) return
+  const next = [...existing, userid].slice(-30)
+  const db = getDb()
+  db.prepare(
+    "INSERT OR REPLACE INTO sys_settings (key, value) VALUES ('known_admin_agent_ids', ?)",
+  ).run(JSON.stringify(next))
+}
+
 export function getPortalSettings(): PortalSettings {
   const db = getDb()
   const row = db

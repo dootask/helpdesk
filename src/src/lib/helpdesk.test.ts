@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { resetDbForTesting } from '#/lib/db'
 import {
+  buildOpenTicketCard,
   setNotifySenderForTesting,
   setTokenVerifierForTesting,
 } from '#/lib/dootask-server'
@@ -11,14 +12,17 @@ import {
   handlePublicReply,
   handlePublicUpload,
 } from '#/lib/handlers/portal'
+import { handleTestBotNotify } from '#/lib/handlers/settings'
 import {
   handleAddComment,
   handleGetAnalytics,
+  handleGetMe,
   handleGetTicket,
   handleListTickets,
   handleUpdateTicket,
 } from '#/lib/handlers/tickets'
 import { runSlaScan } from '#/lib/notifications'
+import { getKnownAdminAgentIds } from '#/lib/repo/settings'
 import { createTicket } from '#/lib/repo/tickets'
 import {
   canTransitionStatus,
@@ -360,5 +364,71 @@ describe('Permissions, internal note isolation, portal & SLA scan', () => {
     expect(res.status).toBe(400)
     const data = (await res.json()) as { error: string }
     expect(data.error).toContain('.html')
+  })
+
+  it('omits empty ticketId in test bot alert card and notifies default admin fallback when HELPDESK_AGENT_USER_IDS is empty', async () => {
+    resetDbForTesting({ seed: false })
+    process.env.HELPDESK_AGENT_USER_IDS = ''
+    setTokenVerifierForTesting(async (token) => {
+      if (token === 'sysadmin-token') {
+        return {
+          userid: 99,
+          nickname: '系统管理员',
+          email: 'sysadmin@local',
+          identity: ['admin'],
+        }
+      }
+      return null
+    })
+
+    const sent: Array<{ userid: number; text: string }> = []
+    setNotifySenderForTesting(async (userid, text) => {
+      sent.push({ userid, text })
+      return true
+    })
+
+    // 1. Admin visits workbench (/api/me) -> recorded into sys_settings.known_admin_agent_ids
+    const meRes = await handleGetMe(
+      new Request('http://localhost/apps/helpdesk/api/me', {
+        headers: { Authorization: 'Bearer sysadmin-token' },
+      }),
+    )
+    expect(meRes.status).toBe(200)
+    expect(getKnownAdminAgentIds()).toEqual([99])
+
+    // 2. Test bot notify uses {"tab":"tickets"} and never empty ticketId
+    const testRes = await handleTestBotNotify(
+      new Request('http://localhost/apps/helpdesk/api/settings/test-notify', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer sysadmin-token' },
+      }),
+    )
+    expect(testRes.status).toBe(200)
+    expect(sent.length).toBe(1)
+    expect(sent[0].text).not.toContain('"ticketId":""')
+    expect(sent[0].text).toContain('{"tab":"tickets"}')
+    expect(buildOpenTicketCard('tkt_123', '查看')).toContain('{"ticketId":"tkt_123"}')
+
+    // 3. Unauthenticated external portal submission notifies recorded default admin (userid=99)
+    const portalRes = await handlePortalCreateTicket(
+      new Request('http://localhost/apps/helpdesk/api/portal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: '外部访客门户新工单通知兜底测试',
+          description: '验证 HELPDESK_AGENT_USER_IDS 留空时默认管理员可收到机器人通知。',
+          queueId: 'q_tech',
+          priority: 'normal',
+          requesterName: '外部访客',
+          requesterEmail: 'guest@example.com',
+        }),
+      }),
+    )
+    expect(portalRes.status).toBe(201)
+    // Wait a microtask tick for fire-and-forget notifyNewTicket
+    await new Promise((r) => setTimeout(r, 20))
+    const newTicketAlert = sent.find((m) => m.text.includes('**【新工单】'))
+    expect(newTicketAlert).toBeDefined()
+    expect(newTicketAlert?.userid).toBe(99)
   })
 })
