@@ -1,0 +1,930 @@
+import { useEffect, useState } from 'react'
+import { Popover as RadixPopover } from 'radix-ui'
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ClipboardList,
+  Lock,
+  Loader2,
+  MessageSquare,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Star,
+  Trash2,
+  UserPlus,
+  X,
+  XCircle,
+} from 'lucide-react'
+import {
+  deleteTicketApi,
+  fetchTicketDetail,
+  postTicketComment,
+  postTicketCsat,
+  updateTicketApi,
+  uploadAttachment,
+} from '#/lib/api'
+import { useBackLayer } from '#/lib/back-intercept'
+import {
+  confirmAction,
+  openDooTaskAddTask,
+  pickDooTaskUsers,
+  showToast,
+} from '#/lib/dootask'
+import { holdDrawerCapsule, overlayCollisionPadding } from '#/lib/host-layout'
+import { useLocale } from '#/lib/i18n'
+import {
+  AttachmentList,
+  PriorityBadge,
+  SelectBox,
+  SlaBadge,
+  StatusBadge,
+  TruncatedTitle,
+  UploadButton,
+  UserChip,
+} from '#/components/TicketBadges'
+import type {
+  AuthUser,
+  CannedResponse,
+  QueueItem,
+  Ticket,
+  TicketComment,
+  TicketPriority,
+  TicketStatus,
+  UploadedFileRef,
+} from '#/lib/types'
+
+function formatDateTime(iso?: string | null): string {
+  if (!iso) return '-'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getMonth() + 1}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+export function TicketDetailDrawer({
+  ticketId,
+  user,
+  queues,
+  cannedResponses,
+  onClose,
+  onChanged,
+  onDeleted,
+}: {
+  ticketId: string | null
+  user: AuthUser | null
+  queues: Array<QueueItem>
+  cannedResponses: Array<CannedResponse>
+  onClose: () => void
+  onChanged: (ticket: Ticket) => void
+  onDeleted: (ticketId: string) => void
+}) {
+  const { t } = useLocale()
+  const [ticket, setTicket] = useState<Ticket | null>(null)
+  const [comments, setComments] = useState<Array<TicketComment>>([])
+  const [loading, setLoading] = useState(false)
+  const [mutating, setMutating] = useState(false)
+
+  // Reply composer
+  const [replyMode, setReplyMode] = useState<'public' | 'internal'>('public')
+  const [replyText, setReplyText] = useState('')
+  const [replyFiles, setReplyFiles] = useState<Array<UploadedFileRef>>([])
+  const [uploading, setUploading] = useState(false)
+  const [sending, setSending] = useState(false)
+
+  // CSAT
+  const [csatScore, setCsatScore] = useState(5)
+  const [csatComment, setCsatComment] = useState('')
+  const [csatSaving, setCsatSaving] = useState(false)
+
+  const open = Boolean(ticketId)
+  useBackLayer(open, onClose)
+
+  useEffect(() => {
+    if (!open) return
+    return holdDrawerCapsule()
+  }, [open])
+
+  useEffect(() => {
+    if (!ticketId) {
+      setTicket(null)
+      setComments([])
+      return
+    }
+    let cancelled = false
+    setLoading(true)
+    setReplyMode('public')
+    setReplyText('')
+    setReplyFiles([])
+    fetchTicketDetail(ticketId)
+      .then((res) => {
+        if (cancelled) return
+        setTicket(res.ticket)
+        setComments(res.comments)
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          void showToast('error', (err as Error).message)
+          onClose()
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [ticketId])
+
+  if (!open) return null
+
+  const isAgent = Boolean(user?.isAgent)
+
+  const runUpdate = async (
+    patch: Parameters<typeof updateTicketApi>[1],
+    confirmOpts?: {
+      title: string
+      content: string
+      okType?: 'primary' | 'danger' | 'warning'
+    },
+  ) => {
+    if (!ticket) return
+    if (confirmOpts) {
+      const ok = await confirmAction(confirmOpts)
+      if (!ok) return
+    }
+    setMutating(true)
+    try {
+      const res = await updateTicketApi(ticket.id, patch)
+      setTicket(res.ticket)
+      onChanged(res.ticket)
+      await showToast('success', t('saved'))
+    } catch (e) {
+      await showToast('error', (e as Error).message)
+    } finally {
+      setMutating(false)
+    }
+  }
+
+  const handlePickAssignee = async () => {
+    if (!ticket) return
+    const picked = await pickDooTaskUsers({
+      selected: ticket.assigneeId ? [ticket.assigneeId] : [],
+      max: 1,
+    })
+    if (!picked) {
+      if (user) {
+        await runUpdate(
+          {
+            assigneeId: user.userid,
+            assigneeName: user.nickname,
+            assigneeAvatar: user.avatar ?? '',
+          },
+          {
+            title: t('detailAssignee'),
+            content: t('confirmAssign', {
+              no: ticket.ticketNo,
+              name: user.nickname,
+            }),
+          },
+        )
+      }
+      return
+    }
+    if (picked.length === 0) return
+    const target = picked[0]
+    await runUpdate(
+      {
+        assigneeId: target.userid,
+        assigneeName: target.nickname,
+        assigneeAvatar: target.avatar ?? '',
+      },
+      {
+        title: t('detailAssignee'),
+        content: t('confirmAssign', {
+          no: ticket.ticketNo,
+          name: target.nickname,
+        }),
+      },
+    )
+  }
+
+  const handleDelete = async () => {
+    if (!ticket) return
+    const ok = await confirmAction({
+      title: t('actionDelete'),
+      content: t('confirmDelete', { no: ticket.ticketNo }),
+      okType: 'danger',
+    })
+    if (!ok) return
+    setMutating(true)
+    try {
+      await deleteTicketApi(ticket.id)
+      await showToast('success', t('actionDelete'))
+      onDeleted(ticket.id)
+      onClose()
+    } catch (e) {
+      await showToast('error', (e as Error).message)
+    } finally {
+      setMutating(false)
+    }
+  }
+
+  const handleConvertToTask = async () => {
+    if (!ticket) return
+    const recentPublic = comments
+      .slice(-4)
+      .map(
+        (c) =>
+          `- [${c.visibility === 'internal' ? '内部备注' : '回复'}] ${c.authorName}: ${c.content}`,
+      )
+      .join('\n')
+
+    const content = [
+      `工单号：${ticket.ticketNo}`,
+      `优先级：${t(`priority_${ticket.priority}`)} | 队列：${ticket.queueName}`,
+      `提交人：${ticket.requesterName}${ticket.requesterEmail ? ` (${ticket.requesterEmail})` : ''}`,
+      `解决 SLA 截止：${formatDateTime(ticket.resolutionDueAt)}`,
+      '',
+      '【工单描述】',
+      ticket.description || '（无详细描述）',
+      recentPublic ? `\n【沟通摘要】\n${recentPublic}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n')
+
+    const res = await openDooTaskAddTask({
+      name: `[${ticket.ticketNo}] ${ticket.title}`,
+      content,
+    })
+    if (res === 'unsupported') {
+      await showToast('info', t('convertToTaskStandaloneHint'))
+    }
+  }
+
+  const handleUploadReplyFiles = async (files: FileList) => {
+    if (!ticket) return
+    setUploading(true)
+    try {
+      const added: Array<UploadedFileRef> = []
+      for (const f of Array.from(files).slice(0, 6)) {
+        const res = await uploadAttachment(f, { ticketId: ticket.id })
+        added.push(res.file)
+      }
+      setReplyFiles((prev) => [...prev, ...added].slice(0, 10))
+    } catch (e) {
+      await showToast('error', (e as Error).message)
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const handleSendReply = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!ticket) return
+    if (!replyText.trim() && replyFiles.length === 0) return
+    setSending(true)
+    try {
+      const res = await postTicketComment(ticket.id, {
+        content: replyText.trim(),
+        visibility: isAgent ? replyMode : 'public',
+        attachments: replyFiles,
+      })
+      setTicket(res.ticket)
+      setComments((prev) => [...prev, res.comment])
+      setReplyText('')
+      setReplyFiles([])
+      onChanged(res.ticket)
+    } catch (err) {
+      await showToast('error', (err as Error).message)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const handleSubmitCsat = async () => {
+    if (!ticket) return
+    setCsatSaving(true)
+    try {
+      const res = await postTicketCsat(ticket.id, {
+        score: csatScore,
+        comment: csatComment,
+      })
+      setTicket(res.ticket)
+      onChanged(res.ticket)
+      await showToast('success', t('csatThanks'))
+    } catch (err) {
+      await showToast('error', (err as Error).message)
+    } finally {
+      setCsatSaving(false)
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-40 flex justify-end bg-[var(--mask)]"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        data-state="open"
+        onClick={(e) => e.stopPropagation()}
+        className="flex h-full w-full md:max-w-3xl flex-col bg-[var(--canvas)] shadow-[var(--drawer-shadow)]"
+      >
+        {/* Drawer Header: close button on LEFT */}
+        <div className="hd-drawer-header bg-[var(--block)] border-b border-[var(--separator)]">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-2)] hd-hover-fill shrink-0"
+          >
+            <ArrowLeft className="h-4 w-4 md:hidden" />
+            <X className="hidden h-4 w-4 md:block" />
+          </button>
+
+          {ticket ? (
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <span className="rounded-md bg-[var(--fill)] px-2 py-0.5 font-mono text-xs font-semibold text-[var(--text-2)] shrink-0">
+                {ticket.ticketNo}
+              </span>
+              <TruncatedTitle
+                title={ticket.title}
+                className="text-sm font-semibold text-[var(--text)]"
+              />
+            </div>
+          ) : (
+            <span className="text-sm text-[var(--text-2)]">{t('loading')}</span>
+          )}
+        </div>
+
+        {loading || !ticket ? (
+          <div className="flex flex-1 items-center justify-center">
+            <Loader2 className="h-6 w-6 animate-spin text-[var(--brand)]" />
+          </div>
+        ) : (
+          <div className="flex-1 overflow-y-auto px-4 py-4 md:px-6 space-y-4 hd-safe-bottom">
+            {/* Action Bar */}
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-[var(--block)] p-3.5">
+              <StatusBadge status={ticket.status} />
+              <PriorityBadge priority={ticket.priority} />
+              <SlaBadge sla={ticket.slaStatus} />
+
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                {isAgent && (
+                  <button
+                    type="button"
+                    onClick={() => void handleConvertToTask()}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--primary-soft)] px-3 text-xs font-medium text-[var(--primary-text)] transition-colors hover:bg-[var(--primary-soft-hover)]"
+                  >
+                    <ClipboardList className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">{t('convertToTask')}</span>
+                    <span className="sm:hidden">转任务</span>
+                  </button>
+                )}
+
+                {isAgent &&
+                  ticket.status !== 'resolved' &&
+                  ticket.status !== 'closed' && (
+                    <button
+                      type="button"
+                      disabled={mutating}
+                      onClick={() =>
+                        void runUpdate(
+                          { status: 'resolved' },
+                          {
+                            title: t('actionResolve'),
+                            content: t('confirmResolve', {
+                              no: ticket.ticketNo,
+                            }),
+                          },
+                        )
+                      }
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--brand)] px-3 text-xs font-medium text-white hd-hover-primary disabled:opacity-60"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>{t('actionResolve')}</span>
+                    </button>
+                  )}
+
+                {isAgent && ticket.status !== 'closed' && (
+                  <button
+                    type="button"
+                    disabled={mutating}
+                    onClick={() =>
+                      void runUpdate(
+                        { status: 'closed' },
+                        {
+                          title: t('actionClose'),
+                          content: t('confirmClose', { no: ticket.ticketNo }),
+                          okType: 'warning',
+                        },
+                      )
+                    }
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--fill-button)] px-3 text-xs font-medium text-[var(--text)] hd-hover-fill"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    <span>{t('actionClose')}</span>
+                  </button>
+                )}
+
+                {isAgent &&
+                  (ticket.status === 'resolved' || ticket.status === 'closed') && (
+                    <button
+                      type="button"
+                      disabled={mutating}
+                      onClick={() =>
+                        void runUpdate(
+                          { status: 'in_progress' },
+                          {
+                            title: t('actionReopen'),
+                            content: t('confirmReopen', {
+                              no: ticket.ticketNo,
+                            }),
+                          },
+                        )
+                      }
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--fill-button)] px-3 text-xs font-medium text-[var(--text)] hd-hover-fill"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>{t('actionReopen')}</span>
+                    </button>
+                  )}
+
+                {isAgent && (
+                  <button
+                    type="button"
+                    disabled={mutating}
+                    onClick={() => void handleDelete()}
+                    title={t('actionDelete')}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--danger-soft)] text-[var(--danger-text)]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Attributes Grid */}
+            <div className="grid grid-cols-1 gap-3 rounded-2xl bg-[var(--block)] p-4 sm:grid-cols-2">
+              <div className="space-y-1">
+                <span className="text-xs text-[var(--text-3)]">
+                  {t('detailRequester')}
+                </span>
+                <div className="flex items-center gap-2">
+                  <UserChip
+                    userid={ticket.requesterId}
+                    name={ticket.requesterName}
+                    avatar={ticket.requesterAvatar}
+                  />
+                  {ticket.requesterEmail && (
+                    <span className="truncate text-xs text-[var(--text-3)]">
+                      {ticket.requesterEmail}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-xs text-[var(--text-3)]">
+                  {t('detailAssignee')}
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {ticket.assigneeId ? (
+                    <UserChip
+                      userid={ticket.assigneeId}
+                      name={ticket.assigneeName}
+                      avatar={ticket.assigneeAvatar}
+                    />
+                  ) : (
+                    <span className="text-xs text-[var(--text-3)]">
+                      {t('unassigned')}
+                    </span>
+                  )}
+                  {isAgent && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void handlePickAssignee()}
+                        className="inline-flex h-6 items-center gap-1 rounded-md bg-[var(--fill-button)] px-2 text-xs text-[var(--text)] hd-hover-fill"
+                      >
+                        <UserPlus className="h-3 w-3" />
+                        <span>{t('pickAgent')}</span>
+                      </button>
+                      {user && ticket.assigneeId !== user.userid && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void runUpdate(
+                              {
+                                assigneeId: user.userid,
+                                assigneeName: user.nickname,
+                                assigneeAvatar: user.avatar ?? '',
+                              },
+                              {
+                                title: t('claimTicket'),
+                                content: t('confirmAssign', {
+                                  no: ticket.ticketNo,
+                                  name: user.nickname,
+                                }),
+                              },
+                            )
+                          }
+                          className="inline-flex h-6 items-center rounded-md bg-[var(--primary-soft)] px-2 text-xs text-[var(--primary-text)]"
+                        >
+                          {t('claimTicket')}
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {isAgent && (
+                <>
+                  <div className="space-y-1">
+                    <span className="text-xs text-[var(--text-3)]">
+                      {t('colStatus')}
+                    </span>
+                    <SelectBox
+                      value={ticket.status}
+                      disabled={mutating}
+                      className="w-full"
+                      onValueChange={(v) => {
+                        const next = v as TicketStatus
+                        if (next === ticket.status) return
+                        void runUpdate(
+                          { status: next },
+                          {
+                            title: t('colStatus'),
+                            content: t('confirmStatusChange', {
+                              no: ticket.ticketNo,
+                              status: t(`status_${next}`),
+                            }),
+                          },
+                        )
+                      }}
+                      options={[
+                        { value: 'open', label: t('status_open') },
+                        { value: 'in_progress', label: t('status_in_progress') },
+                        {
+                          value: 'pending_customer',
+                          label: t('status_pending_customer'),
+                        },
+                        { value: 'resolved', label: t('status_resolved') },
+                        { value: 'closed', label: t('status_closed') },
+                      ]}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <span className="text-xs text-[var(--text-3)]">
+                        {t('colPriority')}
+                      </span>
+                      <SelectBox
+                        value={ticket.priority}
+                        disabled={mutating}
+                        className="w-full"
+                        onValueChange={(v) =>
+                          void runUpdate({ priority: v as TicketPriority })
+                        }
+                        options={[
+                          { value: 'urgent', label: t('priority_urgent') },
+                          { value: 'high', label: t('priority_high') },
+                          { value: 'normal', label: t('priority_normal') },
+                          { value: 'low', label: t('priority_low') },
+                        ]}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <span className="text-xs text-[var(--text-3)]">
+                        {t('colQueue')}
+                      </span>
+                      <SelectBox
+                        value={ticket.queueId}
+                        disabled={mutating}
+                        className="w-full"
+                        onValueChange={(v) => void runUpdate({ queueId: v })}
+                        options={queues.map((q) => ({
+                          value: q.id,
+                          label: q.name,
+                          dotColor: q.color,
+                        }))}
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <div className="sm:col-span-2 grid grid-cols-1 gap-2 sm:grid-cols-2 pt-2 border-t border-[var(--separator)] text-xs text-[var(--text-2)]">
+                <div>
+                  <span className="text-[var(--text-3)]">
+                    {t('slaFirstResponse')}：
+                  </span>
+                  {ticket.firstRespondedAt
+                    ? `${t('slaCompleted')} (${formatDateTime(ticket.firstRespondedAt)})`
+                    : formatDateTime(ticket.firstResponseDueAt)}
+                </div>
+                <div>
+                  <span className="text-[var(--text-3)]">
+                    {t('slaResolution')}：
+                  </span>
+                  {ticket.resolvedAt
+                    ? `${t('slaCompleted')} (${formatDateTime(ticket.resolvedAt)})`
+                    : formatDateTime(ticket.resolutionDueAt)}
+                </div>
+              </div>
+            </div>
+
+            {/* Description */}
+            <div className="rounded-2xl bg-[var(--block)] p-4 space-y-3">
+              <h3 className="text-sm font-semibold text-[var(--text)]">
+                {ticket.title}
+              </h3>
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--text-2)]">
+                {ticket.description || '（无详细描述）'}
+              </p>
+              <AttachmentList attachments={ticket.attachments} />
+            </div>
+
+            {/* CSAT Card */}
+            {(ticket.status === 'resolved' || ticket.status === 'closed') && (
+              <div className="rounded-2xl bg-[var(--block)] p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-[var(--text)]">
+                    {t('csatTitle')}
+                  </span>
+                  {ticket.csatScore !== null && (
+                    <div className="flex items-center gap-0.5">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <Star
+                          key={n}
+                          className={`h-4 w-4 ${
+                            n <= (ticket.csatScore ?? 0)
+                              ? 'fill-amber-400 text-amber-400'
+                              : 'text-[var(--text-4)]'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {ticket.csatScore !== null ? (
+                  <p className="text-xs text-[var(--text-2)]">
+                    {ticket.csatComment || t('csatThanks')}
+                  </p>
+                ) : (
+                  !isAgent && (
+                    <div className="space-y-2.5">
+                      <p className="text-xs text-[var(--text-2)]">
+                        {t('csatPrompt')}
+                      </p>
+                      <div className="flex items-center gap-1.5">
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => setCsatScore(n)}
+                            className="p-1"
+                          >
+                            <Star
+                              className={`h-6 w-6 ${
+                                n <= csatScore
+                                  ? 'fill-amber-400 text-amber-400'
+                                  : 'text-[var(--text-4)]'
+                              }`}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                      <textarea
+                        value={csatComment}
+                        onChange={(e) => setCsatComment(e.target.value)}
+                        placeholder={t('csatCommentPlaceholder')}
+                        rows={2}
+                        className="hd-textarea"
+                      />
+                      <button
+                        type="button"
+                        disabled={csatSaving}
+                        onClick={() => void handleSubmitCsat()}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--brand)] px-3.5 text-xs font-medium text-white hd-hover-primary"
+                      >
+                        {csatSaving && (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        )}
+                        <span>{t('csatSubmit')}</span>
+                      </button>
+                    </div>
+                  )
+                )}
+              </div>
+            )}
+
+            {/* Timeline */}
+            <div className="rounded-2xl bg-[var(--block)] p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-[var(--text)]">
+                  {t('timelineTitle')} ({comments.length})
+                </h3>
+              </div>
+
+              {comments.length === 0 ? (
+                <p className="py-4 text-center text-xs text-[var(--text-3)]">
+                  {t('noComments')}
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {comments.map((c) => {
+                    const isInternal = c.visibility === 'internal'
+                    return (
+                      <div
+                        key={c.id}
+                        className={`rounded-xl p-3.5 space-y-2 ${
+                          isInternal
+                            ? 'hd-note-amber'
+                            : 'bg-[var(--block-2)]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <UserChip
+                              userid={c.authorId}
+                              name={c.authorName}
+                              avatar={c.authorAvatar}
+                            />
+                            {isInternal && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium">
+                                <Lock className="h-3 w-3" />
+                                {t('internalNoteBadge')}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] opacity-70">
+                            {formatDateTime(c.createdAt)}
+                          </span>
+                        </div>
+                        <p className="whitespace-pre-wrap text-sm leading-relaxed">
+                          {c.content}
+                        </p>
+                        <AttachmentList attachments={c.attachments} />
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+
+              {/* Composer */}
+              {ticket.status !== 'closed' && (
+                <form
+                  onSubmit={(e) => void handleSendReply(e)}
+                  className="pt-3 border-t border-[var(--separator)] space-y-2.5"
+                >
+                  {isAgent && (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="inline-flex rounded-lg bg-[var(--fill)] p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setReplyMode('public')}
+                          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                            replyMode === 'public'
+                              ? 'bg-[var(--segment)] text-[var(--text)] shadow-[var(--segment-shadow)]'
+                              : 'text-[var(--text-2)]'
+                          }`}
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" />
+                          {t('publicReplyTab')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setReplyMode('internal')}
+                          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                            replyMode === 'internal'
+                              ? 'bg-amber-500 text-white'
+                              : 'text-[var(--text-2)]'
+                          }`}
+                        >
+                          <Lock className="h-3.5 w-3.5" />
+                          {t('internalNoteTab')}
+                        </button>
+                      </div>
+
+                      {cannedResponses.length > 0 && (
+                        <RadixPopover.Root>
+                          <RadixPopover.Trigger asChild>
+                            <button
+                              type="button"
+                              className="inline-flex h-7 items-center gap-1 rounded-lg bg-[var(--fill-button)] px-2.5 text-xs text-[var(--text)] hd-hover-fill"
+                            >
+                              <Sparkles className="h-3.5 w-3.5 text-[var(--primary-text)]" />
+                              <span>{t('cannedInsert')}</span>
+                            </button>
+                          </RadixPopover.Trigger>
+                          <RadixPopover.Portal>
+                            <RadixPopover.Content
+                              align="end"
+                              sideOffset={6}
+                              collisionPadding={overlayCollisionPadding()}
+                              className="z-50 w-72 max-h-64 overflow-y-auto rounded-xl bg-[var(--overlay)] p-1.5 shadow-[var(--overlay-shadow)]"
+                            >
+                              {cannedResponses.map((cr) => (
+                                <button
+                                  key={cr.id}
+                                  type="button"
+                                  onClick={() =>
+                                    setReplyText((prev) =>
+                                      prev ? `${prev}\n${cr.content}` : cr.content,
+                                    )
+                                  }
+                                  className="w-full rounded-lg px-2.5 py-2 text-left hd-hover-fill"
+                                >
+                                  <div className="text-xs font-medium text-[var(--text)]">
+                                    {cr.title}
+                                  </div>
+                                  <div className="line-clamp-2 text-[11px] text-[var(--text-3)]">
+                                    {cr.content}
+                                  </div>
+                                </button>
+                              ))}
+                            </RadixPopover.Content>
+                          </RadixPopover.Portal>
+                        </RadixPopover.Root>
+                      )}
+                    </div>
+                  )}
+
+                  {isAgent && (
+                    <p className="text-[11px] text-[var(--text-3)]">
+                      {replyMode === 'internal'
+                        ? t('internalNoteHint')
+                        : t('publicReplyHint')}
+                    </p>
+                  )}
+
+                  <textarea
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    rows={3}
+                    placeholder={
+                      replyMode === 'internal'
+                        ? t('replyPlaceholderInternal')
+                        : t('replyPlaceholderPublic')
+                    }
+                    className={`hd-textarea ${
+                      replyMode === 'internal'
+                        ? 'border-amber-400/50 bg-amber-50/40 dark:bg-amber-950/20'
+                        : ''
+                    }`}
+                  />
+
+                  <AttachmentList
+                    attachments={replyFiles}
+                    onRemove={(id) =>
+                      setReplyFiles((prev) => prev.filter((f) => f.id !== id))
+                    }
+                  />
+
+                  <div className="flex items-center justify-between gap-2">
+                    <UploadButton
+                      uploading={uploading}
+                      onSelectFiles={(fl) => void handleUploadReplyFiles(fl)}
+                    />
+                    <button
+                      type="submit"
+                      disabled={
+                        sending ||
+                        uploading ||
+                        (!replyText.trim() && replyFiles.length === 0)
+                      }
+                      className={`inline-flex h-8 min-w-[92px] items-center justify-center gap-1.5 rounded-lg px-3.5 text-xs font-medium text-white transition-colors disabled:opacity-50 ${
+                        replyMode === 'internal'
+                          ? 'bg-amber-600 hover:bg-amber-700'
+                          : 'bg-[var(--brand)] hd-hover-primary'
+                      }`}
+                    >
+                      {sending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Send className="h-3.5 w-3.5" />
+                      )}
+                      <span>
+                        {sending
+                          ? t('sending')
+                          : replyMode === 'internal'
+                            ? t('sendNote')
+                            : t('sendReply')}
+                      </span>
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
