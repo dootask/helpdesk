@@ -1,4 +1,8 @@
 import {
+  ASSIGN_STRATEGY_LABEL,
+  autoAssignForQueue,
+} from '#/lib/assignment'
+import {
   badRequest,
   forbidden,
   notFound,
@@ -9,6 +13,7 @@ import {
 } from '#/lib/auth'
 import { ensureBot, resolveUsers } from '#/lib/dootask-server'
 import {
+  notifyAutoAssignedTicket,
   notifyNewTicket,
   notifyTicketAssigned,
   refreshAllAgentBadges,
@@ -71,7 +76,7 @@ export async function handleGetMe(request: Request): Promise<Response> {
 
   return Response.json({
     user,
-    version: process.env.HELPDESK_VERSION || '0.1.0',
+    version: process.env.HELPDESK_VERSION || '0.2.0',
     queues: listQueues(),
     slaPolicies: listSlaPolicies(),
     cannedResponses: user.isAgent ? listCannedResponses() : [],
@@ -133,10 +138,21 @@ export async function handleCreateTicket(request: Request): Promise<Response> {
   let assigneeId: number | null = null
   let assigneeName = ''
   let assigneeAvatar = ''
+  let autoAssignedStrategy: 'round_robin' | 'least_loaded' | null = null
   const token = tokenFrom(request)
 
   if (user.isAgent && typeof body.assigneeId === 'number' && body.assigneeId > 0) {
     assigneeId = body.assigneeId
+  } else {
+    const resolvedQueueId = body.queueId || listQueues()[0]?.id || 'q_tech'
+    const auto = autoAssignForQueue(resolvedQueueId)
+    if (auto) {
+      assigneeId = auto.assigneeId
+      autoAssignedStrategy = auto.strategy
+    }
+  }
+
+  if (assigneeId) {
     const resolved = await resolveUsers([assigneeId], token)
     assigneeName = resolved[assigneeId]?.nickname || `用户#${assigneeId}`
     assigneeAvatar = resolved[assigneeId]?.avatar || ''
@@ -159,7 +175,19 @@ export async function handleCreateTicket(request: Request): Promise<Response> {
     attachments: Array.isArray(body.attachments) ? body.attachments.slice(0, 10) : [],
   })
 
-  void notifyNewTicket(ticket, token)
+  if (autoAssignedStrategy && assigneeId) {
+    addTicketComment({
+      ticketId: ticket.id,
+      visibility: 'internal',
+      authorType: 'system',
+      authorId: null,
+      authorName: '系统',
+      content: `系统自动分派给 ${assigneeName}（策略：${ASSIGN_STRATEGY_LABEL[autoAssignedStrategy]}）`,
+    })
+    void notifyAutoAssignedTicket(ticket, autoAssignedStrategy, token)
+  } else {
+    void notifyNewTicket(ticket, token)
+  }
   return Response.json({ ticket }, { status: 201 })
 }
 

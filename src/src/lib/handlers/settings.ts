@@ -16,7 +16,12 @@ import {
   updateQueue,
   updateSlaPolicies,
 } from '#/lib/repo/settings'
-import type { PortalSettings, SlaPolicy, TicketPriority } from '#/lib/types'
+import type {
+  PortalSettings,
+  QueueAssignMode,
+  SlaPolicy,
+  TicketPriority,
+} from '#/lib/types'
 
 export async function handleGetSettings(request: Request): Promise<Response> {
   const user = await requireAgent(request)
@@ -89,6 +94,8 @@ export async function handleCreateQueue(request: Request): Promise<Response> {
     name?: string
     description?: string
     color?: string
+    assignMode?: QueueAssignMode
+    agentUserIds?: Array<number>
   }>(request)
   if (!body?.name?.trim()) return badRequest('队列名称不能为空')
 
@@ -96,6 +103,8 @@ export async function handleCreateQueue(request: Request): Promise<Response> {
     name: body.name,
     description: body.description,
     color: body.color,
+    assignMode: body.assignMode,
+    agentUserIds: body.agentUserIds,
   })
   return Response.json({ queue, queues: listQueues() }, { status: 201 })
 }
@@ -111,6 +120,8 @@ export async function handleUpdateQueue(
     name?: string
     description?: string
     color?: string
+    assignMode?: QueueAssignMode
+    agentUserIds?: Array<number>
   }>(request)
   if (!body) return badRequest('请求体格式错误')
 

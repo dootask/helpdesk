@@ -4,14 +4,19 @@ import {
   ArrowLeft,
   CheckCircle2,
   ClipboardList,
+  Clock,
+  ExternalLink,
+  Link2,
   Lock,
   Loader2,
   MessageSquare,
+  RefreshCw,
   RotateCcw,
   Send,
   Sparkles,
   Star,
   Trash2,
+  Unlink,
   UserPlus,
   X,
   XCircle,
@@ -19,8 +24,10 @@ import {
 import {
   deleteTicketApi,
   fetchTicketDetail,
+  fetchTicketTasks,
   postTicketComment,
   postTicketCsat,
+  unlinkTicketTaskApi,
   updateTicketApi,
   uploadAttachment,
 } from '#/lib/api'
@@ -28,11 +35,13 @@ import { useBackLayer } from '#/lib/back-intercept'
 import {
   confirmAction,
   openDooTaskAddTask,
+  openDooTaskTask,
   pickDooTaskUsers,
   showToast,
 } from '#/lib/dootask'
 import { holdDrawerCapsule, overlayCollisionPadding } from '#/lib/host-layout'
 import { useLocale } from '#/lib/i18n'
+import { LinkTaskModal } from '#/components/LinkTaskModal'
 import {
   AttachmentList,
   PriorityBadge,
@@ -46,6 +55,7 @@ import {
 import type {
   AuthUser,
   CannedResponse,
+  EnrichedTicketTaskLink,
   QueueItem,
   Ticket,
   TicketComment,
@@ -97,6 +107,11 @@ export function TicketDetailDrawer({
   const [csatComment, setCsatComment] = useState('')
   const [csatSaving, setCsatSaving] = useState(false)
 
+  // Linked R&D Tasks
+  const [linkedTasks, setLinkedTasks] = useState<Array<EnrichedTicketTaskLink>>([])
+  const [loadingTasks, setLoadingTasks] = useState(false)
+  const [linkModalOpen, setLinkModalOpen] = useState(false)
+
   const open = Boolean(ticketId)
   useBackLayer(open, onClose)
 
@@ -105,10 +120,23 @@ export function TicketDetailDrawer({
     return holdDrawerCapsule()
   }, [open])
 
+  const loadLinkedTasks = async (tid: string) => {
+    setLoadingTasks(true)
+    try {
+      const res = await fetchTicketTasks(tid)
+      setLinkedTasks(res.tasks)
+    } catch {
+      setLinkedTasks([])
+    } finally {
+      setLoadingTasks(false)
+    }
+  }
+
   useEffect(() => {
     if (!ticketId) {
       setTicket(null)
       setComments([])
+      setLinkedTasks([])
       return
     }
     let cancelled = false
@@ -121,6 +149,9 @@ export function TicketDetailDrawer({
         if (cancelled) return
         setTicket(res.ticket)
         setComments(res.comments)
+        if (user?.isAgent) {
+          void loadLinkedTasks(res.ticket.id)
+        }
       })
       .catch((err) => {
         if (!cancelled) {
@@ -134,7 +165,7 @@ export function TicketDetailDrawer({
     return () => {
       cancelled = true
     }
-  }, [ticketId])
+  }, [ticketId, user?.isAgent])
 
   if (!open) return null
 
@@ -299,6 +330,23 @@ export function TicketDetailDrawer({
       await showToast('error', (err as Error).message)
     } finally {
       setSending(false)
+    }
+  }
+
+  const handleUnlinkTask = async (taskId: number) => {
+    if (!ticket) return
+    const ok = await confirmAction({
+      title: t('unlinkTask'),
+      content: t('confirmUnlinkTask', { no: ticket.ticketNo, taskId }),
+      okType: 'danger',
+    })
+    if (!ok) return
+    try {
+      await unlinkTicketTaskApi(ticket.id, taskId)
+      setLinkedTasks((prev) => prev.filter((item) => item.taskId !== taskId))
+      await showToast('success', t('taskUnlinkedSuccess'))
+    } catch (err) {
+      await showToast('error', (err as Error).message)
     }
   }
 
@@ -649,6 +697,126 @@ export function TicketDetailDrawer({
               <AttachmentList attachments={ticket.attachments} />
             </div>
 
+            {/* Linked DooTask R&D Tasks (Agents only) */}
+            {isAgent && (
+              <div className="rounded-2xl bg-[var(--block)] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Link2 className="h-4 w-4 text-[var(--primary-text)]" />
+                    <h3 className="text-sm font-semibold text-[var(--text)]">
+                      {t('linkedTasksTitle')} ({linkedTasks.length})
+                    </h3>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={loadingTasks}
+                      onClick={() => void loadLinkedTasks(ticket.id)}
+                      title={t('refreshTasks')}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--fill-button)] text-[var(--text-2)] hd-hover-fill"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${loadingTasks ? 'animate-spin' : ''}`}
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLinkModalOpen(true)}
+                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-[var(--primary-soft)] px-2.5 text-xs font-medium text-[var(--primary-text)] hover:bg-[var(--primary-soft-hover)]"
+                    >
+                      <Link2 className="h-3.5 w-3.5" />
+                      <span>{t('linkExistingTask')}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {linkedTasks.length === 0 ? (
+                  <p className="py-2 text-xs text-[var(--text-3)]">
+                    {t('noLinkedTasks')}
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {linkedTasks.map((lt) => (
+                      <div
+                        key={lt.id}
+                        onClick={() => {
+                          if (lt.accessible) void openDooTaskTask(lt.taskId)
+                        }}
+                        className={`flex items-start justify-between gap-3 rounded-xl bg-[var(--block-2)] p-3 transition-colors ${
+                          lt.accessible ? 'cursor-pointer hd-hover-fill' : 'opacity-75'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-xs font-semibold text-[var(--text-2)]">
+                              #{lt.taskId}
+                            </span>
+                            <span className="truncate text-sm font-medium text-[var(--text)]">
+                              {lt.taskTitle || `任务 #${lt.taskId}`}
+                            </span>
+                            {lt.accessible && (
+                              <ExternalLink className="h-3 w-3 text-[var(--text-3)] shrink-0" />
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            {!lt.accessible ? (
+                              <span className="inline-flex items-center rounded-full bg-[var(--fill)] px-2 py-0.5 text-[11px] text-[var(--text-3)]">
+                                {t('taskInaccessible')}
+                              </span>
+                            ) : lt.completed ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--primary-text)]">
+                                <CheckCircle2 className="h-3 w-3" />
+                                {t('taskCompleted')}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--info-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--info-text)]">
+                                <Clock className="h-3 w-3" />
+                                {lt.flowItemName || t('taskInProgress')}
+                              </span>
+                            )}
+
+                            {(lt.projectName || lt.columnName) && (
+                              <span className="text-[11px] text-[var(--text-3)]">
+                                {[lt.projectName, lt.columnName]
+                                  .filter(Boolean)
+                                  .join(' / ')}
+                              </span>
+                            )}
+
+                            {lt.assignees.length > 0 && (
+                              <div className="flex items-center gap-1">
+                                {lt.assignees.slice(0, 3).map((a) => (
+                                  <UserChip
+                                    key={a.userid}
+                                    userid={a.userid}
+                                    name={a.nickname}
+                                    avatar={a.avatar}
+                                  />
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void handleUnlinkTask(lt.taskId)
+                          }}
+                          title={t('unlinkTask')}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-3)] hover:text-[var(--danger-text)] shrink-0"
+                        >
+                          <Unlink className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* CSAT Card */}
             {(ticket.status === 'resolved' || ticket.status === 'closed') && (
               <div className="rounded-2xl bg-[var(--block)] p-4 space-y-2.5">
@@ -925,6 +1093,22 @@ export function TicketDetailDrawer({
           </div>
         )}
       </div>
+
+      {ticket && (
+        <LinkTaskModal
+          open={linkModalOpen}
+          ticketId={ticket.id}
+          linkedTaskIds={linkedTasks.map((lt) => lt.taskId)}
+          onClose={() => setLinkModalOpen(false)}
+          onLinked={() => {
+            void loadLinkedTasks(ticket.id)
+            void fetchTicketDetail(ticket.id).then((res) => {
+              setTicket(res.ticket)
+              setComments(res.comments)
+            })
+          }}
+        />
+      )}
     </div>
   )
 }

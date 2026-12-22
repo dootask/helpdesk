@@ -4,6 +4,7 @@ import { DEFAULT_SLA_POLICIES } from '#/lib/sla'
 import type {
   CannedResponse,
   PortalSettings,
+  QueueAssignMode,
   QueueItem,
   SlaPolicy,
   TicketPriority,
@@ -114,55 +115,84 @@ export function updatePortalSettings(patch: Partial<PortalSettings>): PortalSett
 
 // ---- Queues ----
 
-export function listQueues(): Array<QueueItem> {
-  const db = getDb()
-  const rows = db
-    .prepare('SELECT * FROM queues ORDER BY sort_order ASC, created_at ASC')
-    .all() as Array<{
-    id: string
-    name: string
-    description: string
-    color: string
-    sort_order: number
-    created_at: string
-  }>
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    description: r.description,
-    color: r.color,
-    sortOrder: r.sort_order,
-    createdAt: r.created_at,
-  }))
+const VALID_ASSIGN_MODES = new Set<QueueAssignMode>([
+  'manual',
+  'round_robin',
+  'least_loaded',
+])
+
+interface QueueRow {
+  id: string
+  name: string
+  description: string
+  color: string
+  sort_order: number
+  assign_mode?: string
+  agent_user_ids?: string
+  last_assigned_user_id?: number | null
+  created_at: string
 }
 
-export function getQueueById(id: string): QueueItem | null {
-  const db = getDb()
-  const r = db.prepare('SELECT * FROM queues WHERE id = ?').get(id) as
-    | {
-        id: string
-        name: string
-        description: string
-        color: string
-        sort_order: number
-        created_at: string
-      }
-    | undefined
-  if (!r) return null
+function normalizeAgentIds(raw: unknown): Array<number> {
+  if (!Array.isArray(raw)) return []
+  const set = new Set<number>()
+  for (const v of raw) {
+    const n = Number(v)
+    if (Number.isInteger(n) && n > 0) set.add(n)
+  }
+  return Array.from(set)
+}
+
+function hydrateQueue(r: QueueRow): QueueItem {
+  const rawMode = (r.assign_mode || 'manual') as QueueAssignMode
+  const assignMode: QueueAssignMode = VALID_ASSIGN_MODES.has(rawMode)
+    ? rawMode
+    : 'manual'
+  let agentUserIds: Array<number> = []
+  try {
+    agentUserIds = normalizeAgentIds(JSON.parse(r.agent_user_ids || '[]'))
+  } catch {
+    agentUserIds = []
+  }
   return {
     id: r.id,
     name: r.name,
     description: r.description,
     color: r.color,
     sortOrder: r.sort_order,
+    assignMode,
+    agentUserIds,
+    lastAssignedUserId:
+      typeof r.last_assigned_user_id === 'number'
+        ? r.last_assigned_user_id
+        : null,
     createdAt: r.created_at,
   }
+}
+
+export function listQueues(): Array<QueueItem> {
+  const db = getDb()
+  const rows = db
+    .prepare('SELECT * FROM queues ORDER BY sort_order ASC, created_at ASC')
+    .all() as Array<QueueRow>
+  return rows.map(hydrateQueue)
+}
+
+export function getQueueById(id: string): QueueItem | null {
+  const db = getDb()
+  const r = db.prepare('SELECT * FROM queues WHERE id = ?').get(id) as
+    | QueueRow
+    | undefined
+  if (!r) return null
+  return hydrateQueue(r)
 }
 
 export function createQueue(input: {
   name: string
   description?: string
   color?: string
+  assignMode?: QueueAssignMode
+  agentUserIds?: Array<number>
 }): QueueItem {
   const db = getDb()
   const id = `q_${crypto.randomBytes(6).toString('hex')}`
@@ -172,26 +202,60 @@ export function createQueue(input: {
       m: number
     }
   ).m
+  const assignMode: QueueAssignMode =
+    input.assignMode && VALID_ASSIGN_MODES.has(input.assignMode)
+      ? input.assignMode
+      : 'manual'
+  const agentUserIds = normalizeAgentIds(input.agentUserIds ?? [])
   const item: QueueItem = {
     id,
     name: input.name.trim(),
     description: (input.description ?? '').trim(),
     color: input.color?.trim() || '#84C56A',
     sortOrder: maxOrder + 1,
+    assignMode,
+    agentUserIds,
+    lastAssignedUserId: null,
     createdAt: now,
   }
   db.prepare(
-    'INSERT INTO queues (id, name, description, color, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-  ).run(item.id, item.name, item.description, item.color, item.sortOrder, item.createdAt)
+    `INSERT INTO queues (
+      id, name, description, color, sort_order, assign_mode, agent_user_ids, last_assigned_user_id, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+  ).run(
+    item.id,
+    item.name,
+    item.description,
+    item.color,
+    item.sortOrder,
+    item.assignMode,
+    JSON.stringify(item.agentUserIds),
+    item.createdAt,
+  )
   return item
 }
 
 export function updateQueue(
   id: string,
-  patch: { name?: string; description?: string; color?: string },
+  patch: {
+    name?: string
+    description?: string
+    color?: string
+    assignMode?: QueueAssignMode
+    agentUserIds?: Array<number>
+  },
 ): QueueItem | null {
   const existing = getQueueById(id)
   if (!existing) return null
+  const assignMode: QueueAssignMode =
+    patch.assignMode && VALID_ASSIGN_MODES.has(patch.assignMode)
+      ? patch.assignMode
+      : existing.assignMode
+  const agentUserIds =
+    patch.agentUserIds !== undefined
+      ? normalizeAgentIds(patch.agentUserIds)
+      : existing.agentUserIds
+
   const next: QueueItem = {
     ...existing,
     name: patch.name?.trim() || existing.name,
@@ -200,11 +264,22 @@ export function updateQueue(
         ? patch.description.trim()
         : existing.description,
     color: patch.color?.trim() || existing.color,
+    assignMode,
+    agentUserIds,
   }
   const db = getDb()
   db.prepare(
-    'UPDATE queues SET name = ?, description = ?, color = ? WHERE id = ?',
-  ).run(next.name, next.description, next.color, id)
+    `UPDATE queues
+     SET name = ?, description = ?, color = ?, assign_mode = ?, agent_user_ids = ?
+     WHERE id = ?`,
+  ).run(
+    next.name,
+    next.description,
+    next.color,
+    next.assignMode,
+    JSON.stringify(next.agentUserIds),
+    id,
+  )
   return next
 }
 

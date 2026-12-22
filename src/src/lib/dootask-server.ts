@@ -1,5 +1,9 @@
 import { getBotConfig, setBotConfig } from '#/lib/repo/settings'
-import type { UserLite } from '#/lib/types'
+import type {
+  DooTaskProjectLite,
+  DooTaskTaskLite,
+  UserLite,
+} from '#/lib/types'
 
 const TOKEN_TTL_MS = 60_000
 const DEFAULT_BOT_NAME = '工单中心'
@@ -80,6 +84,18 @@ export interface VerifiedUser {
   identity: Array<string>
 }
 
+interface TaskClientMock {
+  listProjects?: (token: string | null) => Promise<Array<DooTaskProjectLite>>
+  listTasks?: (
+    token: string | null,
+    params: { projectId?: number; keyword?: string },
+  ) => Promise<Array<DooTaskTaskLite>>
+  getTaskOne?: (
+    token: string | null,
+    taskId: number,
+  ) => Promise<DooTaskTaskLite | null>
+}
+
 interface ServerState {
   tokenCache: Map<string, { value: VerifiedUser; expiresAt: number }>
   userCache: Map<number, UserLite>
@@ -87,6 +103,7 @@ interface ServerState {
   customNotifySender:
     | ((userid: number, text: string, operatorToken: string | null) => Promise<boolean>)
     | null
+  customTaskClient: TaskClientMock | null
 }
 
 const SERVER_STATE_KEY = Symbol.for('helpdesk.server-state')
@@ -98,7 +115,12 @@ function serverState(): ServerState {
     userCache: new Map(),
     customTokenVerifier: null,
     customNotifySender: null,
+    customTaskClient: null,
   })
+}
+
+export function setTaskClientForTesting(mock: TaskClientMock | null): void {
+  serverState().customTaskClient = mock
 }
 
 export function setTokenVerifierForTesting(
@@ -389,4 +411,237 @@ export function buildOpenTicketCard(
   const query = cleanId ? { ticketId: cleanId } : { tab: 'tickets' }
   const encoded = JSON.stringify(query)
   return `> <div class="open-micro-app" data-app-id="${id}" data-app-key="home" data-app-query='${encoded}'>${label}</div>`
+}
+
+// ---- DooTask Projects & Tasks (all paths with /api/ prefix) ----
+
+interface RawTaskObj {
+  id?: number
+  name?: string
+  project_id?: number
+  project_name?: string
+  column_name?: string
+  complete_at?: string | null
+  flow_item_name?: string
+  updated_at?: string | null
+  task_user?: Array<{
+    userid?: number
+    owner?: number
+    nickname?: string
+    userimg?: string
+  }>
+}
+
+async function normalizeTaskObj(
+  raw: RawTaskObj,
+  token: string | null,
+): Promise<DooTaskTaskLite | null> {
+  const id = Number(raw?.id)
+  if (!Number.isFinite(id) || id <= 0) return null
+
+  const rawUsers = Array.isArray(raw.task_user) ? raw.task_user : []
+  const owners = rawUsers.filter((u) => Number(u.owner) === 1)
+  const pickedUsers = owners.length > 0 ? owners : rawUsers
+  const missingIds = pickedUsers
+    .filter((u) => Number(u.userid) > 0 && !u.nickname)
+    .map((u) => Number(u.userid))
+  const resolved =
+    missingIds.length > 0 ? await resolveUsers(missingIds, token) : {}
+
+  const assignees: Array<UserLite> = pickedUsers
+    .filter((u) => Number(u.userid) > 0)
+    .map((u) => {
+      const uid = Number(u.userid)
+      return {
+        userid: uid,
+        nickname:
+          u.nickname?.trim() || resolved[uid]?.nickname || `用户#${uid}`,
+        avatar: normalizeAvatar(u.userimg) ?? resolved[uid]?.avatar,
+      }
+    })
+
+  const completeAt =
+    typeof raw.complete_at === 'string' && raw.complete_at.trim()
+      ? raw.complete_at
+      : null
+
+  return {
+    id,
+    name: String(raw.name || `任务 #${id}`),
+    projectId: Number(raw.project_id) > 0 ? Number(raw.project_id) : null,
+    projectName: raw.project_name ? String(raw.project_name) : '',
+    columnName: raw.column_name ? String(raw.column_name) : '',
+    completed: Boolean(completeAt),
+    completeAt,
+    flowItemName: raw.flow_item_name ? String(raw.flow_item_name) : '',
+    assignees,
+    updatedAt: raw.updated_at ? String(raw.updated_at) : null,
+  }
+}
+
+export async function listDooTaskProjects(
+  token: string | null,
+): Promise<Array<DooTaskProjectLite>> {
+  const mock = serverState().customTaskClient
+  if (mock?.listProjects) return mock.listProjects(token)
+
+  if (!token) {
+    if (process.env.NODE_ENV !== 'production') {
+      return [
+        { id: 101, name: '核心产品研发（演示项目）', desc: '本地演示项目' },
+        { id: 102, name: '客户定制与运维（演示项目）', desc: '本地演示项目' },
+      ]
+    }
+    return []
+  }
+
+  const client = await makeClient(token)
+  if (!client) return []
+
+  const res = await client.get<{
+    data?: Array<{ id?: number; name?: string; desc?: string }>
+    list?: Array<{ id?: number; name?: string; desc?: string }>
+  }>('/api/project/lists', {
+    archived: 'no',
+    getstatistics: 'no',
+    pagesize: 100,
+  })
+
+  const rawList = Array.isArray(res?.data)
+    ? res.data
+    : Array.isArray(res?.list)
+      ? res.list
+      : Array.isArray(res)
+        ? (res as Array<{ id?: number; name?: string; desc?: string }>)
+        : []
+
+  return rawList
+    .filter((p) => Number(p.id) > 0 && p.name)
+    .map((p) => ({
+      id: Number(p.id),
+      name: String(p.name),
+      desc: p.desc ? String(p.desc) : undefined,
+    }))
+}
+
+export async function listDooTaskTasks(
+  token: string | null,
+  params: { projectId?: number; keyword?: string },
+): Promise<Array<DooTaskTaskLite>> {
+  const mock = serverState().customTaskClient
+  if (mock?.listTasks) return mock.listTasks(token, params)
+
+  if (!token) {
+    if (process.env.NODE_ENV !== 'production') {
+      const demo: Array<DooTaskTaskLite> = [
+        {
+          id: 5001,
+          name: '修复企业微信全量同步 504 超时问题',
+          projectId: 101,
+          projectName: '核心产品研发（演示项目）',
+          columnName: '进行中',
+          completed: false,
+          completeAt: null,
+          flowItemName: '研发中',
+          assignees: [{ userid: 1, nickname: '演示坐席' }],
+          updatedAt: new Date().toISOString(),
+        },
+        {
+          id: 5002,
+          name: '补齐报表 PDF 导出中文字体包',
+          projectId: 101,
+          projectName: '核心产品研发（演示项目）',
+          columnName: '已完成',
+          completed: true,
+          completeAt: new Date().toISOString(),
+          flowItemName: '已发布',
+          assignees: [{ userid: 1, nickname: '演示坐席' }],
+          updatedAt: new Date().toISOString(),
+        },
+      ]
+      return demo.filter((item) => {
+        if (params.projectId && item.projectId !== params.projectId) return false
+        if (
+          params.keyword?.trim() &&
+          !item.name.toLowerCase().includes(params.keyword.trim().toLowerCase())
+        ) {
+          return false
+        }
+        return true
+      })
+    }
+    return []
+  }
+
+  const client = await makeClient(token)
+  if (!client) return []
+
+  const query: Record<string, unknown> = {
+    with_extend: 'project_name',
+    archived: 'no',
+    deleted: 'no',
+    pagesize: 40,
+  }
+  if (params.projectId && params.projectId > 0) {
+    query.project_id = params.projectId
+  }
+  if (params.keyword?.trim()) {
+    query['keys[name]'] = params.keyword.trim()
+  }
+
+  const res = await client.get<{
+    data?: Array<RawTaskObj>
+    list?: Array<RawTaskObj>
+  }>('/api/project/task/lists', query)
+
+  const rawList = Array.isArray(res?.data)
+    ? res.data
+    : Array.isArray(res?.list)
+      ? res.list
+      : Array.isArray(res)
+        ? (res as Array<RawTaskObj>)
+        : []
+
+  const normalized = await Promise.all(
+    rawList.map((r) => normalizeTaskObj(r, token)),
+  )
+  return normalized.filter((t): t is DooTaskTaskLite => t !== null)
+}
+
+export async function getDooTaskTaskOne(
+  token: string | null,
+  taskId: number,
+): Promise<DooTaskTaskLite | null> {
+  if (!Number.isInteger(taskId) || taskId <= 0) return null
+  const mock = serverState().customTaskClient
+  if (mock?.getTaskOne) return mock.getTaskOne(token, taskId)
+
+  if (!token) {
+    if (process.env.NODE_ENV !== 'production') {
+      return {
+        id: taskId,
+        name: `演示研发任务 #${taskId}`,
+        projectId: 101,
+        projectName: '核心产品研发（演示项目）',
+        columnName: '进行中',
+        completed: false,
+        completeAt: null,
+        flowItemName: '研发中',
+        assignees: [{ userid: 1, nickname: '演示坐席' }],
+        updatedAt: new Date().toISOString(),
+      }
+    }
+    return null
+  }
+
+  try {
+    const client = await makeClient(token)
+    if (!client) return null
+    const raw = await client.get<RawTaskObj>('/api/project/task/one', {
+      task_id: taskId,
+    })
+    return normalizeTaskObj(raw, token)
+  } catch {
+    return null
+  }
 }

@@ -284,6 +284,20 @@ export async function openUserCardSafe(userid: number): Promise<void> {
   }
 }
 
+export async function openDooTaskTask(taskId: number): Promise<void> {
+  if (!taskId || taskId <= 0) return
+  const tools = await getHostedTools()
+  if (tools) {
+    try {
+      await tools.openTask(taskId)
+      return
+    } catch {
+      // fallback
+    }
+  }
+  await showToast('info', `Task #${taskId}`)
+}
+
 export async function openDooTaskAddTask(params: {
   name: string
   content: string

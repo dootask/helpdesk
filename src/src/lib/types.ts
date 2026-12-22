@@ -13,11 +13,53 @@ export type TicketView = 'all' | 'mine' | 'unassigned' | 'sla_risk' | 'submitted
 
 export type SlaState = 'ok' | 'warning' | 'breached' | 'met'
 
+export type QueueAssignMode = 'manual' | 'round_robin' | 'least_loaded'
+
 export interface UserLite {
   userid: number
   nickname: string
   email?: string
   avatar?: string
+}
+
+export interface DooTaskProjectLite {
+  id: number
+  name: string
+  desc?: string
+}
+
+export interface DooTaskTaskLite {
+  id: number
+  name: string
+  projectId: number | null
+  projectName: string
+  columnName: string
+  completed: boolean
+  completeAt: string | null
+  flowItemName: string
+  assignees: Array<UserLite>
+  updatedAt: string | null
+}
+
+export interface TicketTaskLink {
+  id: string
+  ticketId: string
+  taskId: number
+  taskTitle: string
+  projectId: number | null
+  projectName: string
+  linkedBy: number | null
+  createdAt: string
+}
+
+export interface EnrichedTicketTaskLink extends TicketTaskLink {
+  accessible: boolean
+  completed: boolean
+  completeAt: string | null
+  flowItemName: string
+  columnName: string
+  assignees: Array<UserLite>
+  updatedAt: string | null
 }
 
 export interface AuthUser {
@@ -44,6 +86,9 @@ export interface QueueItem {
   description: string
   color: string
   sortOrder: number
+  assignMode: QueueAssignMode
+  agentUserIds: Array<number>
+  lastAssignedUserId: number | null
   createdAt: string
 }
 

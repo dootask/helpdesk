@@ -122,7 +122,46 @@ function initSchema(db: Database.Database): void {
       size INTEGER NOT NULL,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS ticket_task_links (
+      id TEXT PRIMARY KEY,
+      ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+      task_id INTEGER NOT NULL,
+      task_title TEXT NOT NULL DEFAULT '',
+      project_id INTEGER,
+      project_name TEXT NOT NULL DEFAULT '',
+      linked_by INTEGER,
+      created_at TEXT NOT NULL,
+      UNIQUE(ticket_id, task_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_task_links_ticket
+      ON ticket_task_links(ticket_id, created_at DESC);
   `)
+
+  migrateSchema(db)
+}
+
+function migrateSchema(db: Database.Database): void {
+  const queueCols = new Set(
+    (
+      db.prepare('PRAGMA table_info(queues)').all() as Array<{ name: string }>
+    ).map((c) => c.name),
+  )
+
+  if (!queueCols.has('assign_mode')) {
+    db.exec(
+      "ALTER TABLE queues ADD COLUMN assign_mode TEXT NOT NULL DEFAULT 'manual'",
+    )
+  }
+  if (!queueCols.has('agent_user_ids')) {
+    db.exec(
+      "ALTER TABLE queues ADD COLUMN agent_user_ids TEXT NOT NULL DEFAULT '[]'",
+    )
+  }
+  if (!queueCols.has('last_assigned_user_id')) {
+    db.exec('ALTER TABLE queues ADD COLUMN last_assigned_user_id INTEGER')
+  }
 }
 
 function ensureDefaults(db: Database.Database): void {

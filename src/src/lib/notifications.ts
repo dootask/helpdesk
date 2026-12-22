@@ -1,3 +1,4 @@
+import { ASSIGN_STRATEGY_LABEL } from '#/lib/assignment'
 import { getConfiguredAgentIds } from '#/lib/auth'
 import { getDb } from '#/lib/db'
 import {
@@ -78,6 +79,27 @@ export async function notifyNewTicket(
     await notifyUser(uid, md, operatorToken)
   }
   await refreshAllAgentBadges(recipients)
+}
+
+export async function notifyAutoAssignedTicket(
+  ticket: Ticket,
+  strategy: 'round_robin' | 'least_loaded',
+  operatorToken: string | null = null,
+): Promise<void> {
+  if (!ticket.assigneeId) return
+  const sourceLabel = ticket.source === 'portal' ? '外部自助门户' : '内部提单'
+  const md = [
+    `**【新工单已自动分派】${ticket.ticketNo} ${ticket.title}**`,
+    `- **分派策略**：${ASSIGN_STRATEGY_LABEL[strategy]}`,
+    `- **优先级**：${PRIORITY_LABEL[ticket.priority]}`,
+    `- **分类队列**：${ticket.queueName}`,
+    `- **提交人**：${ticket.requesterName}（${sourceLabel}）`,
+    '',
+    buildOpenTicketCard(ticket.id, '立即查看并受理'),
+  ].join('\n')
+
+  await notifyUser(ticket.assigneeId, md, operatorToken)
+  await refreshAllAgentBadges([ticket.assigneeId])
 }
 
 export async function notifyTicketAssigned(

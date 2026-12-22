@@ -3,8 +3,12 @@ import type {
   AnalyticsSummary,
   AuthUser,
   CannedResponse,
+  DooTaskProjectLite,
+  DooTaskTaskLite,
+  EnrichedTicketTaskLink,
   PortalSettings,
   PublicTicketView,
+  QueueAssignMode,
   QueueItem,
   SlaPolicy,
   Ticket,
@@ -13,6 +17,7 @@ import type {
   TicketStatus,
   TicketView,
   UploadedFileRef,
+  UserLite,
 } from '#/lib/types'
 
 const BASE = '/apps/helpdesk/api'
@@ -227,8 +232,81 @@ export function createQueueApi(body: {
   name: string
   description: string
   color: string
+  assignMode?: QueueAssignMode
+  agentUserIds?: Array<number>
 }): Promise<{ queue: QueueItem; queues: Array<QueueItem> }> {
   return apiFetch('/queues', { method: 'POST', body })
+}
+
+export function updateQueueApi(
+  id: string,
+  patch: {
+    name?: string
+    description?: string
+    color?: string
+    assignMode?: QueueAssignMode
+    agentUserIds?: Array<number>
+  },
+): Promise<{ queue: QueueItem; queues: Array<QueueItem> }> {
+  return apiFetch(`/queues/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: patch,
+  })
+}
+
+export function resolveUsersApi(
+  userIds: Array<number>,
+): Promise<{ users: Record<number, UserLite> }> {
+  return apiFetch('/users/resolve', { method: 'POST', body: { userIds } })
+}
+
+// ---- DooTask Task Linking APIs ----
+
+export function fetchDooTaskProjects(): Promise<{
+  projects: Array<DooTaskProjectLite>
+}> {
+  return apiFetch('/dootask/projects')
+}
+
+export function fetchDooTaskTasks(params?: {
+  projectId?: number
+  keyword?: string
+}): Promise<{ tasks: Array<DooTaskTaskLite> }> {
+  const qs = new URLSearchParams()
+  if (params?.projectId && params.projectId > 0) {
+    qs.set('project_id', String(params.projectId))
+  }
+  if (params?.keyword?.trim()) {
+    qs.set('keyword', params.keyword.trim())
+  }
+  const q = qs.toString()
+  return apiFetch(`/dootask/tasks${q ? `?${q}` : ''}`)
+}
+
+export function fetchTicketTasks(
+  ticketId: string,
+): Promise<{ tasks: Array<EnrichedTicketTaskLink> }> {
+  return apiFetch(`/tickets/${encodeURIComponent(ticketId)}/tasks`)
+}
+
+export function linkTicketTaskApi(
+  ticketId: string,
+  taskId: number,
+): Promise<{ task: EnrichedTicketTaskLink; alreadyLinked?: boolean }> {
+  return apiFetch(`/tickets/${encodeURIComponent(ticketId)}/tasks`, {
+    method: 'POST',
+    body: { taskId },
+  })
+}
+
+export function unlinkTicketTaskApi(
+  ticketId: string,
+  taskId: number,
+): Promise<{ deleted: boolean }> {
+  return apiFetch(
+    `/tickets/${encodeURIComponent(ticketId)}/tasks/${encodeURIComponent(String(taskId))}`,
+    { method: 'DELETE' },
+  )
 }
 
 export function deleteQueueApi(

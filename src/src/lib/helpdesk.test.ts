@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { pickLeastLoaded, pickRoundRobin } from '#/lib/assignment'
 import { resetDbForTesting } from '#/lib/db'
 import {
   buildOpenTicketCard,
   setNotifySenderForTesting,
+  setTaskClientForTesting,
   setTokenVerifierForTesting,
 } from '#/lib/dootask-server'
 import {
@@ -14,6 +16,11 @@ import {
 } from '#/lib/handlers/portal'
 import { handleTestBotNotify } from '#/lib/handlers/settings'
 import {
+  handleGetTicketTasks,
+  handleLinkTicketTask,
+  handleUnlinkTicketTask,
+} from '#/lib/handlers/tasks'
+import {
   handleAddComment,
   handleGetAnalytics,
   handleGetMe,
@@ -22,7 +29,11 @@ import {
   handleUpdateTicket,
 } from '#/lib/handlers/tickets'
 import { runSlaScan } from '#/lib/notifications'
-import { getKnownAdminAgentIds } from '#/lib/repo/settings'
+import {
+  getKnownAdminAgentIds,
+  recordKnownAdminAgentId,
+  updateQueue,
+} from '#/lib/repo/settings'
 import { createTicket } from '#/lib/repo/tickets'
 import {
   canTransitionStatus,
@@ -430,5 +441,297 @@ describe('Permissions, internal note isolation, portal & SLA scan', () => {
     const newTicketAlert = sent.find((m) => m.text.includes('**【新工单】'))
     expect(newTicketAlert).toBeDefined()
     expect(newTicketAlert?.userid).toBe(99)
+  })
+})
+
+describe('v0.2.0 Smart Auto-Assignment & DooTask Task Linking', () => {
+  beforeEach(() => {
+    resetDbForTesting({ seed: false })
+    process.env.HELPDESK_AGENT_USER_IDS = '10,20,30'
+    setTaskClientForTesting(null)
+    setTokenVerifierForTesting(async (token) => {
+      if (token === 'agent-token') {
+        return {
+          userid: 10,
+          nickname: '坐席A',
+          email: 'a@local',
+          identity: ['user'],
+        }
+      }
+      if (token === 'member-token') {
+        return {
+          userid: 50,
+          nickname: '普通成员',
+          email: 'm@local',
+          identity: ['user'],
+        }
+      }
+      return null
+    })
+  })
+
+  it('rotates circularly in round_robin mode and writes internal system log without leaking publicly', async () => {
+    expect(pickRoundRobin([30, 10, 20], null)).toBe(10)
+    expect(pickRoundRobin([30, 10, 20], 10)).toBe(20)
+    expect(pickRoundRobin([30, 10, 20], 20)).toBe(30)
+    expect(pickRoundRobin([30, 10, 20], 30)).toBe(10)
+
+    updateQueue('q_tech', {
+      assignMode: 'round_robin',
+      agentUserIds: [10, 20],
+    })
+
+    const sent: Array<{ userid: number; text: string }> = []
+    setNotifySenderForTesting(async (userid, text) => {
+      sent.push({ userid, text })
+      return true
+    })
+
+    const submitPortal = async (idx: number) => {
+      const res = await handlePortalCreateTicket(
+        new Request('http://localhost/apps/helpdesk/api/portal', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: `轮询测试工单 #${idx}`,
+            description: '验证队列自动轮询分派与内部日志隔离',
+            queueId: 'q_tech',
+            priority: 'normal',
+            requesterName: '访客',
+            requesterEmail: 'guest@example.com',
+          }),
+        }),
+      )
+      expect(res.status).toBe(201)
+      return (await res.json()) as { ticketNo: string; trackToken: string }
+    }
+
+    const t1 = await submitPortal(1)
+    const t2 = await submitPortal(2)
+    const t3 = await submitPortal(3)
+
+    const getDetail = async (no: string) => {
+      const res = await handleGetTicket(
+        new Request(`http://localhost/apps/helpdesk/api/tickets/${no}`, {
+          headers: { Authorization: 'Bearer agent-token' },
+        }),
+        no,
+      )
+      return (await res.json()) as {
+        ticket: { assigneeId: number | null }
+        comments: Array<{ visibility: string; content: string }>
+      }
+    }
+
+    const d1 = await getDetail(t1.ticketNo)
+    const d2 = await getDetail(t2.ticketNo)
+    const d3 = await getDetail(t3.ticketNo)
+    expect(d1.ticket.assigneeId).toBe(10)
+    expect(d2.ticket.assigneeId).toBe(20)
+    expect(d3.ticket.assigneeId).toBe(10)
+    expect(
+      d1.comments.some(
+        (c) => c.visibility === 'internal' && c.content.includes('轮询分派'),
+      ),
+    ).toBe(true)
+
+    // Public tracker must NOT expose internal auto-assign log
+    const pubRes = await handleGetPublicTicket(t1.trackToken)
+    const pubJson = (await pubRes.json()) as {
+      ticket: { comments: Array<{ content: string }> }
+    }
+    expect(pubJson.ticket.comments.length).toBe(0)
+
+    await new Promise((r) => setTimeout(r, 20))
+    expect(
+      sent.some((m) => m.userid === 10 && m.text.includes('**【新工单已自动分派】')),
+    ).toBe(true)
+  })
+
+  it('picks least_loaded agent and falls back to global agents when queue agentUserIds is empty', async () => {
+    const loads = new Map<number, number>([
+      [10, 3],
+      [20, 1],
+      [30, 1],
+    ])
+    expect(pickLeastLoaded([10, 20, 30], loads, null)).toBe(20)
+    expect(pickLeastLoaded([10, 20, 30], loads, 20)).toBe(30)
+
+    // Queue has empty agentUserIds -> falls back to global HELPDESK_AGENT_USER_IDS + known_admin_agent_ids
+    process.env.HELPDESK_AGENT_USER_IDS = ''
+    recordKnownAdminAgentId(101)
+    recordKnownAdminAgentId(102)
+    updateQueue('q_consult', {
+      assignMode: 'least_loaded',
+      agentUserIds: [],
+    })
+
+    // Give agent 101 two active tickets, agent 102 zero active tickets
+    createTicket({
+      title: '负载1',
+      description: 'desc',
+      queueId: 'q_consult',
+      source: 'internal',
+      requesterType: 'internal',
+      requesterId: 50,
+      requesterName: '员工',
+      assigneeId: 101,
+      assigneeName: '坐席101',
+    })
+    createTicket({
+      title: '负载2',
+      description: 'desc',
+      queueId: 'q_consult',
+      source: 'internal',
+      requesterType: 'internal',
+      requesterId: 50,
+      requesterName: '员工',
+      assigneeId: 101,
+      assigneeName: '坐席101',
+    })
+
+    const res = await handlePortalCreateTicket(
+      new Request('http://localhost/apps/helpdesk/api/portal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: '最闲优先回退测试',
+          description: '验证空坐席队列回退全局坐席并选出最闲者 102',
+          queueId: 'q_consult',
+          priority: 'normal',
+          requesterName: '访客',
+          requesterEmail: 'guest@example.com',
+        }),
+      }),
+    )
+    expect(res.status).toBe(201)
+    const created = (await res.json()) as { ticketNo: string }
+
+    // Switch back agent-token to inspect detail
+    process.env.HELPDESK_AGENT_USER_IDS = '10'
+    const detailRes = await handleGetTicket(
+      new Request(`http://localhost/apps/helpdesk/api/tickets/${created.ticketNo}`, {
+        headers: { Authorization: 'Bearer agent-token' },
+      }),
+      created.ticketNo,
+    )
+    const detail = (await detailRes.json()) as {
+      ticket: { assigneeId: number | null }
+    }
+    expect(detail.ticket.assigneeId).toBe(102)
+  })
+
+  it('links, deduplicates, enriches live status, gracefully handles inaccessible tasks, and unlinks DooTask tasks', async () => {
+    const tk = createTicket({
+      title: '需要关联研发任务的工单',
+      description: '测试双向状态关联',
+      queueId: 'q_tech',
+      source: 'internal',
+      requesterType: 'internal',
+      requesterId: 50,
+      requesterName: '普通成员',
+    })
+
+    let task801Accessible = true
+    setTaskClientForTesting({
+      getTaskOne: async (_token, taskId) => {
+        if (taskId === 801 && task801Accessible) {
+          return {
+            id: 801,
+            name: '优化组织架构同步批次',
+            projectId: 10,
+            projectName: '核心研发',
+            columnName: '测试中',
+            completed: true,
+            completeAt: '2026-12-22T01:00:00.000Z',
+            flowItemName: '已完成',
+            assignees: [{ userid: 10, nickname: '坐席A' }],
+            updatedAt: '2026-12-22T01:00:00.000Z',
+          }
+        }
+        return null
+      },
+    })
+
+    // Regular member forbidden
+    const forbiddenRes = await handleGetTicketTasks(
+      new Request(`http://localhost/apps/helpdesk/api/tickets/${tk.id}/tasks`, {
+        headers: { Authorization: 'Bearer member-token' },
+      }),
+      tk.id,
+    )
+    expect(forbiddenRes.status).toBe(403)
+
+    // Link task #801
+    const link1 = await handleLinkTicketTask(
+      new Request(`http://localhost/apps/helpdesk/api/tickets/${tk.id}/tasks`, {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer agent-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ taskId: 801 }),
+      }),
+      tk.id,
+    )
+    expect(link1.status).toBe(201)
+    const link1Json = (await link1.json()) as {
+      task: { taskId: number; completed: boolean; accessible: boolean }
+      alreadyLinked: boolean
+    }
+    expect(link1Json.alreadyLinked).toBe(false)
+    expect(link1Json.task.completed).toBe(true)
+
+    // Re-linking task #801 is idempotent (deduplicated)
+    const link2 = await handleLinkTicketTask(
+      new Request(`http://localhost/apps/helpdesk/api/tickets/${tk.id}/tasks`, {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer agent-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ taskId: 801 }),
+      }),
+      tk.id,
+    )
+    expect(link2.status).toBe(200)
+    const link2Json = (await link2.json()) as { alreadyLinked: boolean }
+    expect(link2Json.alreadyLinked).toBe(true)
+
+    // Simulate task deleted / inaccessible -> graceful fallback without failing list
+    task801Accessible = false
+    const listRes = await handleGetTicketTasks(
+      new Request(`http://localhost/apps/helpdesk/api/tickets/${tk.id}/tasks`, {
+        headers: { Authorization: 'Bearer agent-token' },
+      }),
+      tk.id,
+    )
+    expect(listRes.status).toBe(200)
+    const listJson = (await listRes.json()) as {
+      tasks: Array<{ taskId: number; taskTitle: string; accessible: boolean }>
+    }
+    expect(listJson.tasks.length).toBe(1)
+    expect(listJson.tasks[0].accessible).toBe(false)
+    expect(listJson.tasks[0].taskTitle).toBe('优化组织架构同步批次')
+
+    // Unlink task #801
+    const delRes = await handleUnlinkTicketTask(
+      new Request(`http://localhost/apps/helpdesk/api/tickets/${tk.id}/tasks/801`, {
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer agent-token' },
+      }),
+      tk.id,
+      '801',
+    )
+    expect(delRes.status).toBe(200)
+
+    const afterDel = await handleGetTicketTasks(
+      new Request(`http://localhost/apps/helpdesk/api/tickets/${tk.id}/tasks`, {
+        headers: { Authorization: 'Bearer agent-token' },
+      }),
+      tk.id,
+    )
+    const afterJson = (await afterDel.json()) as { tasks: Array<unknown> }
+    expect(afterJson.tasks.length).toBe(0)
   })
 })

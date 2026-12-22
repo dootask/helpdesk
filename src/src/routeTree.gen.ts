@@ -21,6 +21,8 @@ import { Route as ApiTicketsRouteImport } from './routes/api/tickets'
 import { Route as ApiUploadsRouteImport } from './routes/api/uploads'
 import { Route as TrackTokenRouteImport } from './routes/track.$token'
 import { Route as ApiCannedIdRouteImport } from './routes/api/canned.$id'
+import { Route as ApiDootaskProjectsRouteImport } from './routes/api/dootask.projects'
+import { Route as ApiDootaskTasksRouteImport } from './routes/api/dootask.tasks'
 import { Route as ApiDownloadsTokenRouteImport } from './routes/api/downloads.$token'
 import { Route as ApiDownloadsSignRouteImport } from './routes/api/downloads.sign'
 import { Route as ApiPortalLookupRouteImport } from './routes/api/portal.lookup'
@@ -32,11 +34,14 @@ import { Route as ApiSettingsTestNotifyRouteImport } from './routes/api/settings
 import { Route as ApiTicketsIdRouteImport } from './routes/api/tickets.$id'
 import { Route as ApiTicketsExportRouteImport } from './routes/api/tickets.export'
 import { Route as ApiUploadsIdRouteImport } from './routes/api/uploads.$id'
+import { Route as ApiUsersResolveRouteImport } from './routes/api/users.resolve'
 import { Route as ApiPublicTrackTokenRouteImport } from './routes/api/public.track.$token'
 import { Route as ApiTicketsIdCommentsRouteImport } from './routes/api/tickets.$id.comments'
 import { Route as ApiTicketsIdCsatRouteImport } from './routes/api/tickets.$id.csat'
+import { Route as ApiTicketsIdTasksRouteImport } from './routes/api/tickets.$id.tasks'
 import { Route as ApiPublicTrackTokenCsatRouteImport } from './routes/api/public.track.$token.csat'
 import { Route as ApiPublicTrackTokenReplyRouteImport } from './routes/api/public.track.$token.reply'
+import { Route as ApiTicketsIdTasksTaskIdRouteImport } from './routes/api/tickets.$id.tasks.$taskId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -98,6 +103,16 @@ const ApiCannedIdRoute = ApiCannedIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => ApiCannedRoute,
 } as any)
+const ApiDootaskProjectsRoute = ApiDootaskProjectsRouteImport.update({
+  id: '/api/dootask/projects',
+  path: '/api/dootask/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDootaskTasksRoute = ApiDootaskTasksRouteImport.update({
+  id: '/api/dootask/tasks',
+  path: '/api/dootask/tasks',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiDownloadsTokenRoute = ApiDownloadsTokenRouteImport.update({
   id: '/api/downloads/$token',
   path: '/api/downloads/$token',
@@ -153,6 +168,11 @@ const ApiUploadsIdRoute = ApiUploadsIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => ApiUploadsRoute,
 } as any)
+const ApiUsersResolveRoute = ApiUsersResolveRouteImport.update({
+  id: '/api/users/resolve',
+  path: '/api/users/resolve',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicTrackTokenRoute = ApiPublicTrackTokenRouteImport.update({
   id: '/api/public/track/$token',
   path: '/api/public/track/$token',
@@ -168,6 +188,11 @@ const ApiTicketsIdCsatRoute = ApiTicketsIdCsatRouteImport.update({
   path: '/csat',
   getParentRoute: () => ApiTicketsIdRoute,
 } as any)
+const ApiTicketsIdTasksRoute = ApiTicketsIdTasksRouteImport.update({
+  id: '/tasks',
+  path: '/tasks',
+  getParentRoute: () => ApiTicketsIdRoute,
+} as any)
 const ApiPublicTrackTokenCsatRoute = ApiPublicTrackTokenCsatRouteImport.update({
   id: '/csat',
   path: '/csat',
@@ -179,6 +204,11 @@ const ApiPublicTrackTokenReplyRoute =
     path: '/reply',
     getParentRoute: () => ApiPublicTrackTokenRoute,
   } as any)
+const ApiTicketsIdTasksTaskIdRoute = ApiTicketsIdTasksTaskIdRouteImport.update({
+  id: '/$taskId',
+  path: '/$taskId',
+  getParentRoute: () => ApiTicketsIdTasksRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -193,6 +223,8 @@ export interface FileRoutesByFullPath {
   '/api/uploads': typeof ApiUploadsRouteWithChildren
   '/track/$token': typeof TrackTokenRoute
   '/api/canned/$id': typeof ApiCannedIdRoute
+  '/api/dootask/projects': typeof ApiDootaskProjectsRoute
+  '/api/dootask/tasks': typeof ApiDootaskTasksRoute
   '/api/downloads/$token': typeof ApiDownloadsTokenRoute
   '/api/downloads/sign': typeof ApiDownloadsSignRoute
   '/api/portal/lookup': typeof ApiPortalLookupRoute
@@ -204,11 +236,14 @@ export interface FileRoutesByFullPath {
   '/api/tickets/$id': typeof ApiTicketsIdRouteWithChildren
   '/api/tickets/export': typeof ApiTicketsExportRoute
   '/api/uploads/$id': typeof ApiUploadsIdRoute
+  '/api/users/resolve': typeof ApiUsersResolveRoute
   '/api/public/track/$token': typeof ApiPublicTrackTokenRouteWithChildren
   '/api/tickets/$id/comments': typeof ApiTicketsIdCommentsRoute
   '/api/tickets/$id/csat': typeof ApiTicketsIdCsatRoute
+  '/api/tickets/$id/tasks': typeof ApiTicketsIdTasksRouteWithChildren
   '/api/public/track/$token/csat': typeof ApiPublicTrackTokenCsatRoute
   '/api/public/track/$token/reply': typeof ApiPublicTrackTokenReplyRoute
+  '/api/tickets/$id/tasks/$taskId': typeof ApiTicketsIdTasksTaskIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -223,6 +258,8 @@ export interface FileRoutesByTo {
   '/api/uploads': typeof ApiUploadsRouteWithChildren
   '/track/$token': typeof TrackTokenRoute
   '/api/canned/$id': typeof ApiCannedIdRoute
+  '/api/dootask/projects': typeof ApiDootaskProjectsRoute
+  '/api/dootask/tasks': typeof ApiDootaskTasksRoute
   '/api/downloads/$token': typeof ApiDownloadsTokenRoute
   '/api/downloads/sign': typeof ApiDownloadsSignRoute
   '/api/portal/lookup': typeof ApiPortalLookupRoute
@@ -234,11 +271,14 @@ export interface FileRoutesByTo {
   '/api/tickets/$id': typeof ApiTicketsIdRouteWithChildren
   '/api/tickets/export': typeof ApiTicketsExportRoute
   '/api/uploads/$id': typeof ApiUploadsIdRoute
+  '/api/users/resolve': typeof ApiUsersResolveRoute
   '/api/public/track/$token': typeof ApiPublicTrackTokenRouteWithChildren
   '/api/tickets/$id/comments': typeof ApiTicketsIdCommentsRoute
   '/api/tickets/$id/csat': typeof ApiTicketsIdCsatRoute
+  '/api/tickets/$id/tasks': typeof ApiTicketsIdTasksRouteWithChildren
   '/api/public/track/$token/csat': typeof ApiPublicTrackTokenCsatRoute
   '/api/public/track/$token/reply': typeof ApiPublicTrackTokenReplyRoute
+  '/api/tickets/$id/tasks/$taskId': typeof ApiTicketsIdTasksTaskIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -254,6 +294,8 @@ export interface FileRoutesById {
   '/api/uploads': typeof ApiUploadsRouteWithChildren
   '/track/$token': typeof TrackTokenRoute
   '/api/canned/$id': typeof ApiCannedIdRoute
+  '/api/dootask/projects': typeof ApiDootaskProjectsRoute
+  '/api/dootask/tasks': typeof ApiDootaskTasksRoute
   '/api/downloads/$token': typeof ApiDownloadsTokenRoute
   '/api/downloads/sign': typeof ApiDownloadsSignRoute
   '/api/portal/lookup': typeof ApiPortalLookupRoute
@@ -265,11 +307,14 @@ export interface FileRoutesById {
   '/api/tickets/$id': typeof ApiTicketsIdRouteWithChildren
   '/api/tickets/export': typeof ApiTicketsExportRoute
   '/api/uploads/$id': typeof ApiUploadsIdRoute
+  '/api/users/resolve': typeof ApiUsersResolveRoute
   '/api/public/track/$token': typeof ApiPublicTrackTokenRouteWithChildren
   '/api/tickets/$id/comments': typeof ApiTicketsIdCommentsRoute
   '/api/tickets/$id/csat': typeof ApiTicketsIdCsatRoute
+  '/api/tickets/$id/tasks': typeof ApiTicketsIdTasksRouteWithChildren
   '/api/public/track/$token/csat': typeof ApiPublicTrackTokenCsatRoute
   '/api/public/track/$token/reply': typeof ApiPublicTrackTokenReplyRoute
+  '/api/tickets/$id/tasks/$taskId': typeof ApiTicketsIdTasksTaskIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -286,6 +331,8 @@ export interface FileRouteTypes {
     | '/api/uploads'
     | '/track/$token'
     | '/api/canned/$id'
+    | '/api/dootask/projects'
+    | '/api/dootask/tasks'
     | '/api/downloads/$token'
     | '/api/downloads/sign'
     | '/api/portal/lookup'
@@ -297,11 +344,14 @@ export interface FileRouteTypes {
     | '/api/tickets/$id'
     | '/api/tickets/export'
     | '/api/uploads/$id'
+    | '/api/users/resolve'
     | '/api/public/track/$token'
     | '/api/tickets/$id/comments'
     | '/api/tickets/$id/csat'
+    | '/api/tickets/$id/tasks'
     | '/api/public/track/$token/csat'
     | '/api/public/track/$token/reply'
+    | '/api/tickets/$id/tasks/$taskId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -316,6 +366,8 @@ export interface FileRouteTypes {
     | '/api/uploads'
     | '/track/$token'
     | '/api/canned/$id'
+    | '/api/dootask/projects'
+    | '/api/dootask/tasks'
     | '/api/downloads/$token'
     | '/api/downloads/sign'
     | '/api/portal/lookup'
@@ -327,11 +379,14 @@ export interface FileRouteTypes {
     | '/api/tickets/$id'
     | '/api/tickets/export'
     | '/api/uploads/$id'
+    | '/api/users/resolve'
     | '/api/public/track/$token'
     | '/api/tickets/$id/comments'
     | '/api/tickets/$id/csat'
+    | '/api/tickets/$id/tasks'
     | '/api/public/track/$token/csat'
     | '/api/public/track/$token/reply'
+    | '/api/tickets/$id/tasks/$taskId'
   id:
     | '__root__'
     | '/'
@@ -346,6 +401,8 @@ export interface FileRouteTypes {
     | '/api/uploads'
     | '/track/$token'
     | '/api/canned/$id'
+    | '/api/dootask/projects'
+    | '/api/dootask/tasks'
     | '/api/downloads/$token'
     | '/api/downloads/sign'
     | '/api/portal/lookup'
@@ -357,11 +414,14 @@ export interface FileRouteTypes {
     | '/api/tickets/$id'
     | '/api/tickets/export'
     | '/api/uploads/$id'
+    | '/api/users/resolve'
     | '/api/public/track/$token'
     | '/api/tickets/$id/comments'
     | '/api/tickets/$id/csat'
+    | '/api/tickets/$id/tasks'
     | '/api/public/track/$token/csat'
     | '/api/public/track/$token/reply'
+    | '/api/tickets/$id/tasks/$taskId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -376,8 +436,11 @@ export interface RootRouteChildren {
   ApiTicketsRoute: typeof ApiTicketsRouteWithChildren
   ApiUploadsRoute: typeof ApiUploadsRouteWithChildren
   TrackTokenRoute: typeof TrackTokenRoute
+  ApiDootaskProjectsRoute: typeof ApiDootaskProjectsRoute
+  ApiDootaskTasksRoute: typeof ApiDootaskTasksRoute
   ApiDownloadsTokenRoute: typeof ApiDownloadsTokenRoute
   ApiDownloadsSignRoute: typeof ApiDownloadsSignRoute
+  ApiUsersResolveRoute: typeof ApiUsersResolveRoute
   ApiPublicTrackTokenRoute: typeof ApiPublicTrackTokenRouteWithChildren
 }
 
@@ -467,6 +530,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCannedIdRouteImport
       parentRoute: typeof ApiCannedRoute
     }
+    '/api/dootask/projects': {
+      id: '/api/dootask/projects'
+      path: '/api/dootask/projects'
+      fullPath: '/api/dootask/projects'
+      preLoaderRoute: typeof ApiDootaskProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/dootask/tasks': {
+      id: '/api/dootask/tasks'
+      path: '/api/dootask/tasks'
+      fullPath: '/api/dootask/tasks'
+      preLoaderRoute: typeof ApiDootaskTasksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/downloads/$token': {
       id: '/api/downloads/$token'
       path: '/api/downloads/$token'
@@ -544,6 +621,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiUploadsIdRouteImport
       parentRoute: typeof ApiUploadsRoute
     }
+    '/api/users/resolve': {
+      id: '/api/users/resolve'
+      path: '/api/users/resolve'
+      fullPath: '/api/users/resolve'
+      preLoaderRoute: typeof ApiUsersResolveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/track/$token': {
       id: '/api/public/track/$token'
       path: '/api/public/track/$token'
@@ -565,6 +649,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTicketsIdCsatRouteImport
       parentRoute: typeof ApiTicketsIdRoute
     }
+    '/api/tickets/$id/tasks': {
+      id: '/api/tickets/$id/tasks'
+      path: '/tasks'
+      fullPath: '/api/tickets/$id/tasks'
+      preLoaderRoute: typeof ApiTicketsIdTasksRouteImport
+      parentRoute: typeof ApiTicketsIdRoute
+    }
     '/api/public/track/$token/csat': {
       id: '/api/public/track/$token/csat'
       path: '/csat'
@@ -578,6 +669,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/public/track/$token/reply'
       preLoaderRoute: typeof ApiPublicTrackTokenReplyRouteImport
       parentRoute: typeof ApiPublicTrackTokenRoute
+    }
+    '/api/tickets/$id/tasks/$taskId': {
+      id: '/api/tickets/$id/tasks/$taskId'
+      path: '/$taskId'
+      fullPath: '/api/tickets/$id/tasks/$taskId'
+      preLoaderRoute: typeof ApiTicketsIdTasksTaskIdRouteImport
+      parentRoute: typeof ApiTicketsIdTasksRoute
     }
   }
 }
@@ -636,14 +734,27 @@ const ApiSettingsRouteWithChildren = ApiSettingsRoute._addFileChildren(
   ApiSettingsRouteChildren,
 )
 
+interface ApiTicketsIdTasksRouteChildren {
+  ApiTicketsIdTasksTaskIdRoute: typeof ApiTicketsIdTasksTaskIdRoute
+}
+
+const ApiTicketsIdTasksRouteChildren: ApiTicketsIdTasksRouteChildren = {
+  ApiTicketsIdTasksTaskIdRoute: ApiTicketsIdTasksTaskIdRoute,
+}
+
+const ApiTicketsIdTasksRouteWithChildren =
+  ApiTicketsIdTasksRoute._addFileChildren(ApiTicketsIdTasksRouteChildren)
+
 interface ApiTicketsIdRouteChildren {
   ApiTicketsIdCommentsRoute: typeof ApiTicketsIdCommentsRoute
   ApiTicketsIdCsatRoute: typeof ApiTicketsIdCsatRoute
+  ApiTicketsIdTasksRoute: typeof ApiTicketsIdTasksRouteWithChildren
 }
 
 const ApiTicketsIdRouteChildren: ApiTicketsIdRouteChildren = {
   ApiTicketsIdCommentsRoute: ApiTicketsIdCommentsRoute,
   ApiTicketsIdCsatRoute: ApiTicketsIdCsatRoute,
+  ApiTicketsIdTasksRoute: ApiTicketsIdTasksRouteWithChildren,
 }
 
 const ApiTicketsIdRouteWithChildren = ApiTicketsIdRoute._addFileChildren(
@@ -701,8 +812,11 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTicketsRoute: ApiTicketsRouteWithChildren,
   ApiUploadsRoute: ApiUploadsRouteWithChildren,
   TrackTokenRoute: TrackTokenRoute,
+  ApiDootaskProjectsRoute: ApiDootaskProjectsRoute,
+  ApiDootaskTasksRoute: ApiDootaskTasksRoute,
   ApiDownloadsTokenRoute: ApiDownloadsTokenRoute,
   ApiDownloadsSignRoute: ApiDownloadsSignRoute,
+  ApiUsersResolveRoute: ApiUsersResolveRoute,
   ApiPublicTrackTokenRoute: ApiPublicTrackTokenRouteWithChildren,
 }
 export const routeTree = rootRouteImport

@@ -1,5 +1,14 @@
+import {
+  ASSIGN_STRATEGY_LABEL,
+  autoAssignForQueue,
+} from '#/lib/assignment'
 import { badRequest, notFound, readJson } from '#/lib/auth'
-import { notifyGuestFollowUp, notifyNewTicket } from '#/lib/notifications'
+import { resolveUsers } from '#/lib/dootask-server'
+import {
+  notifyAutoAssignedTicket,
+  notifyGuestFollowUp,
+  notifyNewTicket,
+} from '#/lib/notifications'
 import { getPortalSettings, listQueues } from '#/lib/repo/settings'
 import {
   addTicketComment,
@@ -73,20 +82,48 @@ export async function handlePortalCreateTicket(
       ? body.priority
       : 'normal'
 
+  const targetQueueId = body.queueId || portal.defaultQueueId
+  const auto = autoAssignForQueue(targetQueueId)
+  let assigneeId: number | null = null
+  let assigneeName = ''
+  let assigneeAvatar = ''
+
+  if (auto) {
+    assigneeId = auto.assigneeId
+    const resolved = await resolveUsers([assigneeId], null)
+    assigneeName = resolved[assigneeId]?.nickname || `用户#${assigneeId}`
+    assigneeAvatar = resolved[assigneeId]?.avatar || ''
+  }
+
   const ticket = createTicket({
     title,
     description,
     priority,
-    queueId: body.queueId || portal.defaultQueueId,
+    queueId: targetQueueId,
     source: 'portal',
     requesterType: 'external',
     requesterId: null,
     requesterName,
     requesterEmail,
+    assigneeId,
+    assigneeName,
+    assigneeAvatar,
     attachments: Array.isArray(body.attachments) ? body.attachments.slice(0, 6) : [],
   })
 
-  void notifyNewTicket(ticket, null)
+  if (auto && assigneeId) {
+    addTicketComment({
+      ticketId: ticket.id,
+      visibility: 'internal',
+      authorType: 'system',
+      authorId: null,
+      authorName: '系统',
+      content: `系统自动分派给 ${assigneeName}（策略：${ASSIGN_STRATEGY_LABEL[auto.strategy]}）`,
+    })
+    void notifyAutoAssignedTicket(ticket, auto.strategy, null)
+  } else {
+    void notifyNewTicket(ticket, null)
+  }
 
   return Response.json(
     {

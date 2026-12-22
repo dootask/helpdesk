@@ -1,22 +1,36 @@
-import { useState } from 'react'
-import { Bell, CheckCircle2, Loader2, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import {
+  Bell,
+  CheckCircle2,
+  Loader2,
+  Plus,
+  Settings2,
+  Trash2,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react'
 import {
   createCannedApi,
   createQueueApi,
   deleteCannedApi,
   deleteQueueApi,
+  resolveUsersApi,
   savePortalSettingsApi,
   saveSlaPoliciesApi,
   sendTestBotNotifyApi,
+  updateQueueApi,
 } from '#/lib/api'
-import { confirmAction, showToast } from '#/lib/dootask'
+import { confirmAction, pickDooTaskUsers, showToast } from '#/lib/dootask'
 import { useLocale } from '#/lib/i18n'
-import { PriorityBadge } from '#/components/TicketBadges'
+import { PriorityBadge, SelectBox, UserChip } from '#/components/TicketBadges'
 import type {
   CannedResponse,
   PortalSettings,
+  QueueAssignMode,
   QueueItem,
   SlaPolicy,
+  UserLite,
 } from '#/lib/types'
 
 export function SettingsView({
@@ -48,12 +62,72 @@ export function SettingsView({
   const [newQueueColor, setNewQueueColor] = useState('#84C56A')
   const [addingQueue, setAddingQueue] = useState(false)
 
+  // Queue assignment editor
+  const [editingQueueId, setEditingQueueId] = useState<string | null>(null)
+  const [editAssignMode, setEditAssignMode] = useState<QueueAssignMode>('manual')
+  const [editAgentIds, setEditAgentIds] = useState<Array<number>>([])
+  const [savingQueue, setSavingQueue] = useState(false)
+  const [userProfiles, setUserProfiles] = useState<Record<number, UserLite>>({})
+
   const [newCannedTitle, setNewCannedTitle] = useState('')
   const [newCannedContent, setNewCannedContent] = useState('')
   const [addingCanned, setAddingCanned] = useState(false)
 
   const [testingBot, setTestingBot] = useState(false)
   const [localBotReady, setLocalBotReady] = useState(botReady)
+
+  useEffect(() => {
+    const allIds = Array.from(
+      new Set(queues.flatMap((q) => q.agentUserIds ?? [])),
+    )
+    if (allIds.length === 0) return
+    resolveUsersApi(allIds)
+      .then((res) => setUserProfiles((prev) => ({ ...prev, ...res.users })))
+      .catch(() => {})
+  }, [queues])
+
+  const openQueueEditor = (q: QueueItem) => {
+    if (editingQueueId === q.id) {
+      setEditingQueueId(null)
+      return
+    }
+    setEditingQueueId(q.id)
+    setEditAssignMode(q.assignMode ?? 'manual')
+    setEditAgentIds(q.agentUserIds ?? [])
+  }
+
+  const handlePickQueueAgents = async () => {
+    const picked = await pickDooTaskUsers({
+      selected: editAgentIds,
+      max: 20,
+    })
+    if (!picked) {
+      await showToast('info', '请在 DooTask 客户端内使用选人组件')
+      return
+    }
+    const nextIds = picked.map((u) => u.userid)
+    setEditAgentIds(nextIds)
+    const mapPatch: Record<number, UserLite> = {}
+    for (const u of picked) mapPatch[u.userid] = u
+    setUserProfiles((prev) => ({ ...prev, ...mapPatch }))
+  }
+
+  const handleSaveQueueConfig = async (queueId: string) => {
+    setSavingQueue(true)
+    try {
+      const res = await updateQueueApi(queueId, {
+        assignMode: editAssignMode,
+        agentUserIds: editAgentIds,
+      })
+      onQueuesChange(res.queues)
+      setEditingQueueId(null)
+      await showToast('success', t('saved'))
+    } catch (err) {
+      await showToast('error', (err as Error).message)
+    } finally {
+      setSavingQueue(false)
+    }
+  }
 
   const handleSaveSla = async () => {
     setSavingSla(true)
@@ -99,6 +173,7 @@ export function SettingsView({
     try {
       const res = await deleteQueueApi(q.id)
       onQueuesChange(res.queues)
+      if (editingQueueId === q.id) setEditingQueueId(null)
       await showToast('success', t('saved'))
     } catch (err) {
       await showToast('error', (err as Error).message)
@@ -155,6 +230,14 @@ export function SettingsView({
     } finally {
       setTestingBot(false)
     }
+  }
+
+  const modeBadgeClass = (mode: QueueAssignMode) => {
+    if (mode === 'round_robin')
+      return 'bg-[var(--primary-soft)] text-[var(--primary-text)]'
+    if (mode === 'least_loaded')
+      return 'bg-[var(--info-soft)] text-[var(--info-text)]'
+    return 'bg-[var(--fill)] text-[var(--text-2)]'
   }
 
   return (
@@ -293,33 +376,166 @@ export function SettingsView({
         </div>
       </div>
 
-      {/* Queues */}
+      {/* Queues & Smart Auto-Assignment */}
       <div className="rounded-2xl bg-[var(--block)] p-4 space-y-3">
         <h3 className="text-sm font-semibold text-[var(--text)]">
           {t('settingsQueuesTitle')}
         </h3>
-        <div className="flex flex-wrap gap-2">
-          {queues.map((q) => (
-            <div
-              key={q.id}
-              className="inline-flex items-center gap-2 rounded-xl bg-[var(--block-2)] px-3 py-2 text-xs"
-            >
-              <span
-                className="h-2.5 w-2.5 rounded-full"
-                style={{ backgroundColor: q.color }}
-              />
-              <span className="font-medium text-[var(--text)]">{q.name}</span>
-              {queues.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => void handleDeleteQueue(q)}
-                  className="text-[var(--text-3)] hover:text-[var(--danger-text)]"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-          ))}
+        <div className="space-y-2.5">
+          {queues.map((q) => {
+            const isEditing = editingQueueId === q.id
+            const mode = q.assignMode ?? 'manual'
+            const agentCount = q.agentUserIds?.length ?? 0
+            return (
+              <div
+                key={q.id}
+                className="rounded-xl bg-[var(--block-2)] p-3 space-y-2.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className="h-2.5 w-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: q.color }}
+                    />
+                    <span className="text-sm font-medium text-[var(--text)]">
+                      {q.name}
+                    </span>
+                    <span
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${modeBadgeClass(mode)}`}
+                    >
+                      {t(`assign_${mode}`)}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-3)]">
+                      <Users className="h-3 w-3" />
+                      {t('queueAgentsCount', { n: agentCount })}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openQueueEditor(q)}
+                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-[var(--fill-button)] px-2.5 text-xs text-[var(--text)] hd-hover-fill"
+                    >
+                      <Settings2 className="h-3.5 w-3.5" />
+                      <span>{t('editQueue')}</span>
+                    </button>
+                    {queues.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteQueue(q)}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-3)] hover:text-[var(--danger-text)]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {isEditing && (
+                  <div className="space-y-3 pt-2.5 border-t border-[var(--separator)]">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <label className="block text-xs font-medium text-[var(--text-2)]">
+                          {t('assignModeLabel')}
+                        </label>
+                        <SelectBox
+                          value={editAssignMode}
+                          onValueChange={(v) =>
+                            setEditAssignMode(v as QueueAssignMode)
+                          }
+                          className="w-full"
+                          options={[
+                            { value: 'manual', label: t('assign_manual') },
+                            {
+                              value: 'round_robin',
+                              label: t('assign_round_robin'),
+                            },
+                            {
+                              value: 'least_loaded',
+                              label: t('assign_least_loaded'),
+                            },
+                          ]}
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-medium text-[var(--text-2)]">
+                            {t('queueAgentsLabel')}
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => void handlePickQueueAgents()}
+                            className="inline-flex h-6 items-center gap-1 rounded-md bg-[var(--primary-soft)] px-2 text-[11px] font-medium text-[var(--primary-text)]"
+                          >
+                            <UserPlus className="h-3 w-3" />
+                            <span>{t('pickQueueAgents')}</span>
+                          </button>
+                        </div>
+
+                        {editAgentIds.length === 0 ? (
+                          <p className="text-[11px] text-[var(--text-3)] pt-1">
+                            {t('queueAgentsFallbackHint')}
+                          </p>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {editAgentIds.map((uid) => {
+                              const profile = userProfiles[uid]
+                              return (
+                                <span
+                                  key={uid}
+                                  className="inline-flex items-center gap-1 rounded-full bg-[var(--block)] py-0.5 pl-1 pr-1.5"
+                                >
+                                  <UserChip
+                                    userid={uid}
+                                    name={profile?.nickname || `用户#${uid}`}
+                                    avatar={profile?.avatar}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setEditAgentIds((prev) =>
+                                        prev.filter((id) => id !== uid),
+                                      )
+                                    }
+                                    className="text-[var(--text-3)] hover:text-[var(--danger-text)]"
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </button>
+                                </span>
+                              )
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingQueueId(null)}
+                        className="h-8 rounded-lg bg-[var(--fill-button)] px-3 text-xs text-[var(--text)] hd-hover-fill"
+                      >
+                        {t('cancel')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingQueue}
+                        onClick={() => void handleSaveQueueConfig(q.id)}
+                        className="inline-flex h-8 min-w-[72px] items-center justify-center gap-1.5 rounded-lg bg-[var(--brand)] px-3 text-xs font-medium text-white hd-hover-primary"
+                      >
+                        {savingQueue && (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        )}
+                        <span>{t('save')}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </div>
 
         <form
