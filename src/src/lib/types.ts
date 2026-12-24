@@ -106,6 +106,27 @@ export interface CannedResponse {
   createdAt: string
 }
 
+export interface FaqArticle {
+  id: string
+  title: string
+  content: string
+  keywords: string
+  queueId: string | null
+  published: boolean
+  helpfulCount: number
+  usageCount: number
+  updatedBy: number | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface MergedTicketRef {
+  id: string
+  code: string
+  title: string
+  createdAt: string
+}
+
 export interface PortalSettings {
   enabled: boolean
   title: string
@@ -151,6 +172,8 @@ export interface Ticket {
   csatScore: number | null
   csatComment: string
   csatSubmittedAt: string | null
+  mergedIntoId: string | null
+  mergedIntoCode: string | null
   slaStatus: TicketSlaStatus
   commentCount: number
   createdAt: string
@@ -191,6 +214,7 @@ export interface PublicTicketView {
   csatScore: number | null
   csatComment: string
   csatSubmittedAt: string | null
+  mergedIntoCode: string | null
   slaStatus: TicketSlaStatus
   comments: Array<TicketComment>
   createdAt: string

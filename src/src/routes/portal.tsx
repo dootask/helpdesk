@@ -2,17 +2,23 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import {
   CheckCircle2,
+  ChevronDown,
   Copy,
   ExternalLink,
   Headset,
+  Lightbulb,
   Loader2,
   Search,
+  ThumbsUp,
 } from 'lucide-react'
 import {
   fetchPortalInfo,
   lookupPortalTicket,
+  markPortalFaqHelpfulApi,
   submitPortalTicket,
+  suggestPortalFaqsApi,
   uploadAttachment,
+  type PortalFaqSuggestion,
 } from '#/lib/api'
 import { copyToClipboard, scrollToFieldError, showToast } from '#/lib/dootask'
 import { useLocale } from '#/lib/i18n'
@@ -65,6 +71,12 @@ function PublicPortalPage() {
   const [lookupToken, setLookupToken] = useState('')
   const [lookingUp, setLookingUp] = useState(false)
 
+  // FAQ deflection state (zero footprint when no matches)
+  const [faqSuggestions, setFaqSuggestions] = useState<Array<PortalFaqSuggestion>>([])
+  const [expandedFaqId, setExpandedFaqId] = useState<string | null>(null)
+  const [deflectedFaqTitle, setDeflectedFaqTitle] = useState<string | null>(null)
+  const [markingHelpfulId, setMarkingHelpfulId] = useState<string | null>(null)
+
   const titleRef = useRef<HTMLInputElement>(null)
   const descRef = useRef<HTMLTextAreaElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
@@ -80,6 +92,47 @@ function PublicPortalPage() {
       .catch((err) => void showToast('error', (err as Error).message))
       .finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => {
+    const q = title.trim()
+    if (q.length < 2) {
+      setFaqSuggestions([])
+      setExpandedFaqId(null)
+      return
+    }
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      suggestPortalFaqsApi(q, queueId)
+        .then((res) => {
+          if (!cancelled) {
+            setFaqSuggestions(res.items.slice(0, 3))
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setFaqSuggestions([])
+        })
+    }, 300)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [title, queueId])
+
+  const handleMarkFaqHelpful = async (faq: PortalFaqSuggestion) => {
+    setMarkingHelpfulId(faq.id)
+    try {
+      await markPortalFaqHelpfulApi(faq.id)
+      setDeflectedFaqTitle(faq.title)
+      setFaqSuggestions([])
+      setTitle('')
+      setDescription('')
+      setAttachments([])
+    } catch (err) {
+      await showToast('error', (err as Error).message)
+    } finally {
+      setMarkingHelpfulId(null)
+    }
+  }
 
   const handleUpload = async (files: FileList) => {
     setUploading(true)
@@ -349,6 +402,80 @@ function PublicPortalPage() {
                 <p className="mt-1 text-xs text-[var(--danger-text)]">
                   {errors.title}
                 </p>
+              )}
+
+              {/* Subtle FAQ Deflection Card — only rendered when matched */}
+              {deflectedFaqTitle && (
+                <div className="mt-3 rounded-xl bg-[var(--primary-soft)] p-3.5 text-xs text-[var(--primary-text)] flex items-start justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <div className="font-semibold">
+                      {t('portalFaqSolvedThanks')}
+                    </div>
+                    <div className="opacity-80">「{deflectedFaqTitle}」</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDeflectedFaqTitle(null)}
+                    className="text-xs underline shrink-0"
+                  >
+                    继续提单
+                  </button>
+                </div>
+              )}
+
+              {faqSuggestions.length > 0 && (
+                <div className="mt-3 rounded-xl bg-[var(--block-2)] p-3 space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--primary-text)]">
+                    <Lightbulb className="h-3.5 w-3.5 shrink-0" />
+                    <span>{t('portalFaqSuggestTitle')}</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {faqSuggestions.map((faq) => {
+                      const expanded = expandedFaqId === faq.id
+                      return (
+                        <div
+                          key={faq.id}
+                          className="rounded-lg bg-[var(--block)] overflow-hidden"
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedFaqId(expanded ? null : faq.id)
+                            }
+                            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium text-[var(--text)] hd-hover-fill"
+                          >
+                            <span className="truncate">{faq.title}</span>
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 text-[var(--text-3)] shrink-0 transition-transform ${
+                                expanded ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+                          {expanded && (
+                            <div className="px-3 pb-3 pt-1 space-y-2.5 border-t border-[var(--separator)]">
+                              <p className="whitespace-pre-wrap text-xs leading-relaxed text-[var(--text-2)]">
+                                {faq.content}
+                              </p>
+                              <button
+                                type="button"
+                                disabled={markingHelpfulId === faq.id}
+                                onClick={() => void handleMarkFaqHelpful(faq)}
+                                className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[var(--primary-soft)] px-2.5 text-xs font-medium text-[var(--primary-text)] hover:bg-[var(--primary-soft-hover)]"
+                              >
+                                {markingHelpfulId === faq.id ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <ThumbsUp className="h-3 w-3" />
+                                )}
+                                <span>{t('portalFaqSolvedBtn')}</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
               )}
             </div>
 

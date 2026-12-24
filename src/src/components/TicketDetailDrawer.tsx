@@ -2,16 +2,20 @@ import { useEffect, useState } from 'react'
 import { Popover as RadixPopover } from 'radix-ui'
 import {
   ArrowLeft,
+  BookOpen,
   CheckCircle2,
+  ChevronDown,
   ClipboardList,
   Clock,
   ExternalLink,
+  GitMerge,
   Link2,
   Lock,
   Loader2,
   MessageSquare,
   RefreshCw,
   RotateCcw,
+  Search,
   Send,
   Sparkles,
   Star,
@@ -30,6 +34,7 @@ import {
   unlinkTicketTaskApi,
   updateTicketApi,
   uploadAttachment,
+  useFaqApi,
 } from '#/lib/api'
 import { useBackLayer } from '#/lib/back-intercept'
 import {
@@ -42,6 +47,7 @@ import {
 import { holdDrawerCapsule, overlayCollisionPadding } from '#/lib/host-layout'
 import { useLocale } from '#/lib/i18n'
 import { LinkTaskModal } from '#/components/LinkTaskModal'
+import { MergeTicketModal } from '#/components/MergeTicketModal'
 import {
   AttachmentList,
   PriorityBadge,
@@ -56,6 +62,8 @@ import type {
   AuthUser,
   CannedResponse,
   EnrichedTicketTaskLink,
+  FaqArticle,
+  MergedTicketRef,
   QueueItem,
   Ticket,
   TicketComment,
@@ -77,21 +85,30 @@ export function TicketDetailDrawer({
   user,
   queues,
   cannedResponses,
+  faqs,
   onClose,
+  onSelectTicket,
   onChanged,
   onDeleted,
+  onFaqUsed,
 }: {
   ticketId: string | null
   user: AuthUser | null
   queues: Array<QueueItem>
   cannedResponses: Array<CannedResponse>
+  faqs: Array<FaqArticle>
   onClose: () => void
+  onSelectTicket: (ticketId: string) => void
   onChanged: (ticket: Ticket) => void
   onDeleted: (ticketId: string) => void
+  onFaqUsed?: (faqId: string) => void
 }) {
   const { t } = useLocale()
   const [ticket, setTicket] = useState<Ticket | null>(null)
   const [comments, setComments] = useState<Array<TicketComment>>([])
+  const [mergedFrom, setMergedFrom] = useState<Array<MergedTicketRef>>([])
+  const [mergedFromOpen, setMergedFromOpen] = useState(false)
+  const [mergeModalOpen, setMergeModalOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [mutating, setMutating] = useState(false)
 
@@ -101,6 +118,8 @@ export function TicketDetailDrawer({
   const [replyFiles, setReplyFiles] = useState<Array<UploadedFileRef>>([])
   const [uploading, setUploading] = useState(false)
   const [sending, setSending] = useState(false)
+  const [insertTab, setInsertTab] = useState<'canned' | 'faq'>('canned')
+  const [faqQuery, setFaqQuery] = useState('')
 
   // CSAT
   const [csatScore, setCsatScore] = useState(5)
@@ -136,6 +155,7 @@ export function TicketDetailDrawer({
     if (!ticketId) {
       setTicket(null)
       setComments([])
+      setMergedFrom([])
       setLinkedTasks([])
       return
     }
@@ -144,11 +164,13 @@ export function TicketDetailDrawer({
     setReplyMode('public')
     setReplyText('')
     setReplyFiles([])
+    setMergedFromOpen(false)
     fetchTicketDetail(ticketId)
       .then((res) => {
         if (cancelled) return
         setTicket(res.ticket)
         setComments(res.comments)
+        setMergedFrom(res.mergedFrom ?? [])
         if (user?.isAgent) {
           void loadLinkedTasks(res.ticket.id)
         }
@@ -413,13 +435,57 @@ export function TicketDetailDrawer({
           </div>
         ) : (
           <div className="flex-1 overflow-y-auto px-4 py-4 md:px-6 space-y-4 hd-safe-bottom">
+            {/* Merged Into Primary Banner */}
+            {ticket.mergedIntoId && ticket.mergedIntoCode && (
+              <button
+                type="button"
+                onClick={() => onSelectTicket(ticket.mergedIntoId!)}
+                className="flex w-full items-center justify-between gap-2 rounded-2xl bg-[var(--info-soft)] px-4 py-3 text-left text-xs font-medium text-[var(--info-text)] transition-opacity hover:opacity-90"
+              >
+                <span className="flex items-center gap-2">
+                  <GitMerge className="h-4 w-4 shrink-0" />
+                  <span>
+                    {t('mergedIntoBanner', { code: ticket.mergedIntoCode })}
+                  </span>
+                </span>
+                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+              </button>
+            )}
+
             {/* Action Bar */}
             <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-[var(--block)] p-3.5">
               <StatusBadge status={ticket.status} />
               <PriorityBadge priority={ticket.priority} />
               <SlaBadge sla={ticket.slaStatus} />
 
+              {isAgent && mergedFrom.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setMergedFromOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-full bg-[var(--fill)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-2)] hd-hover-fill"
+                >
+                  <GitMerge className="h-3 w-3" />
+                  <span>{t('mergedFromCount', { n: mergedFrom.length })}</span>
+                  <ChevronDown
+                    className={`h-3 w-3 transition-transform ${mergedFromOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              )}
+
               <div className="ml-auto flex flex-wrap items-center gap-2">
+                {isAgent &&
+                  !ticket.mergedIntoId &&
+                  ticket.status !== 'closed' && (
+                    <button
+                      type="button"
+                      onClick={() => setMergeModalOpen(true)}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--fill-button)] px-2.5 text-xs font-medium text-[var(--text)] hd-hover-fill"
+                    >
+                      <GitMerge className="h-3.5 w-3.5" />
+                      <span>{t('mergeTicket')}</span>
+                    </button>
+                  )}
+
                 {isAgent && (
                   <button
                     type="button"
@@ -512,6 +578,24 @@ export function TicketDetailDrawer({
                   </button>
                 )}
               </div>
+
+              {isAgent && mergedFromOpen && mergedFrom.length > 0 && (
+                <div className="w-full pt-2 mt-1 border-t border-[var(--separator)] flex flex-wrap gap-1.5">
+                  {mergedFrom.map((mf) => (
+                    <button
+                      key={mf.id}
+                      type="button"
+                      onClick={() => onSelectTicket(mf.id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--block-2)] px-2.5 py-1 text-xs text-[var(--text)] hd-hover-fill"
+                    >
+                      <span className="font-mono font-semibold text-[var(--text-2)]">
+                        {mf.code}
+                      </span>
+                      <span className="max-w-[200px] truncate">{mf.title}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Attributes Grid */}
@@ -980,7 +1064,7 @@ export function TicketDetailDrawer({
                         </button>
                       </div>
 
-                      {cannedResponses.length > 0 && (
+                      {(cannedResponses.length > 0 || faqs.length > 0) && (
                         <RadixPopover.Root>
                           <RadixPopover.Trigger asChild>
                             <button
@@ -988,7 +1072,7 @@ export function TicketDetailDrawer({
                               className="inline-flex h-7 items-center gap-1 rounded-lg bg-[var(--fill-button)] px-2.5 text-xs text-[var(--text)] hd-hover-fill"
                             >
                               <Sparkles className="h-3.5 w-3.5 text-[var(--primary-text)]" />
-                              <span>{t('cannedInsert')}</span>
+                              <span>{t('cannedInsert')} / FAQ</span>
                             </button>
                           </RadixPopover.Trigger>
                           <RadixPopover.Portal>
@@ -996,27 +1080,108 @@ export function TicketDetailDrawer({
                               align="end"
                               sideOffset={6}
                               collisionPadding={overlayCollisionPadding()}
-                              className="z-50 w-72 max-h-64 overflow-y-auto rounded-xl bg-[var(--overlay)] p-1.5 shadow-[var(--overlay-shadow)]"
+                              className="z-50 w-80 overflow-hidden rounded-xl bg-[var(--overlay)] shadow-[var(--overlay-shadow)]"
                             >
-                              {cannedResponses.map((cr) => (
+                              <div className="flex items-center gap-1 border-b border-[var(--separator)] p-1.5">
                                 <button
-                                  key={cr.id}
                                   type="button"
-                                  onClick={() =>
-                                    setReplyText((prev) =>
-                                      prev ? `${prev}\n${cr.content}` : cr.content,
-                                    )
-                                  }
-                                  className="w-full rounded-lg px-2.5 py-2 text-left hd-hover-fill"
+                                  onClick={() => setInsertTab('canned')}
+                                  className={`flex-1 rounded-lg py-1.5 text-xs font-medium transition-colors ${
+                                    insertTab === 'canned'
+                                      ? 'bg-[var(--primary-soft)] text-[var(--primary-text)]'
+                                      : 'text-[var(--text-2)] hd-hover-fill'
+                                  }`}
                                 >
-                                  <div className="text-xs font-medium text-[var(--text)]">
-                                    {cr.title}
-                                  </div>
-                                  <div className="line-clamp-2 text-[11px] text-[var(--text-3)]">
-                                    {cr.content}
-                                  </div>
+                                  {t('cannedInsert')} ({cannedResponses.length})
                                 </button>
-                              ))}
+                                <button
+                                  type="button"
+                                  onClick={() => setInsertTab('faq')}
+                                  className={`flex-1 inline-flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-medium transition-colors ${
+                                    insertTab === 'faq'
+                                      ? 'bg-[var(--primary-soft)] text-[var(--primary-text)]'
+                                      : 'text-[var(--text-2)] hd-hover-fill'
+                                  }`}
+                                >
+                                  <BookOpen className="h-3 w-3" />
+                                  {t('faqTabLabel')} ({faqs.length})
+                                </button>
+                              </div>
+
+                              {insertTab === 'faq' && (
+                                <div className="p-2 border-b border-[var(--separator)]">
+                                  <div className="relative">
+                                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-3)]" />
+                                    <input
+                                      type="text"
+                                      value={faqQuery}
+                                      onChange={(e) => setFaqQuery(e.target.value)}
+                                      placeholder={t('faqSearchPlaceholder')}
+                                      className="hd-input with-icon h-8 text-xs"
+                                    />
+                                  </div>
+                                </div>
+                              )}
+
+                              <div className="max-h-64 overflow-y-auto p-1.5">
+                                {insertTab === 'canned' ? (
+                                  cannedResponses.map((cr) => (
+                                    <button
+                                      key={cr.id}
+                                      type="button"
+                                      onClick={() =>
+                                        setReplyText((prev) =>
+                                          prev
+                                            ? `${prev}\n${cr.content}`
+                                            : cr.content,
+                                        )
+                                      }
+                                      className="w-full rounded-lg px-2.5 py-2 text-left hd-hover-fill"
+                                    >
+                                      <div className="text-xs font-medium text-[var(--text)]">
+                                        {cr.title}
+                                      </div>
+                                      <div className="line-clamp-2 text-[11px] text-[var(--text-3)]">
+                                        {cr.content}
+                                      </div>
+                                    </button>
+                                  ))
+                                ) : (
+                                  faqs
+                                    .filter((f) => {
+                                      const q = faqQuery.trim().toLowerCase()
+                                      if (!q) return true
+                                      return (
+                                        f.title.toLowerCase().includes(q) ||
+                                        f.keywords.toLowerCase().includes(q) ||
+                                        f.content.toLowerCase().includes(q)
+                                      )
+                                    })
+                                    .map((f) => (
+                                      <button
+                                        key={f.id}
+                                        type="button"
+                                        onClick={() => {
+                                          const snippet = `【${f.title}】\n${f.content}`
+                                          setReplyText((prev) =>
+                                            prev ? `${prev}\n\n${snippet}` : snippet,
+                                          )
+                                          void useFaqApi(f.id)
+                                            .then(() => onFaqUsed?.(f.id))
+                                            .catch(() => {})
+                                        }}
+                                        className="w-full rounded-lg px-2.5 py-2 text-left hd-hover-fill"
+                                      >
+                                        <div className="text-xs font-medium text-[var(--text)]">
+                                          {f.title}
+                                        </div>
+                                        <div className="line-clamp-2 text-[11px] text-[var(--text-3)]">
+                                          {f.content}
+                                        </div>
+                                      </button>
+                                    ))
+                                )}
+                              </div>
                             </RadixPopover.Content>
                           </RadixPopover.Portal>
                         </RadixPopover.Root>
@@ -1095,19 +1260,36 @@ export function TicketDetailDrawer({
       </div>
 
       {ticket && (
-        <LinkTaskModal
-          open={linkModalOpen}
-          ticketId={ticket.id}
-          linkedTaskIds={linkedTasks.map((lt) => lt.taskId)}
-          onClose={() => setLinkModalOpen(false)}
-          onLinked={() => {
-            void loadLinkedTasks(ticket.id)
-            void fetchTicketDetail(ticket.id).then((res) => {
-              setTicket(res.ticket)
-              setComments(res.comments)
-            })
-          }}
-        />
+        <>
+          <LinkTaskModal
+            open={linkModalOpen}
+            ticketId={ticket.id}
+            linkedTaskIds={linkedTasks.map((lt) => lt.taskId)}
+            onClose={() => setLinkModalOpen(false)}
+            onLinked={() => {
+              void loadLinkedTasks(ticket.id)
+              void fetchTicketDetail(ticket.id).then((res) => {
+                setTicket(res.ticket)
+                setComments(res.comments)
+                setMergedFrom(res.mergedFrom ?? [])
+              })
+            }}
+          />
+          <MergeTicketModal
+            open={mergeModalOpen}
+            sourceTicket={ticket}
+            onClose={() => setMergeModalOpen(false)}
+            onMerged={(updatedSource) => {
+              setTicket(updatedSource)
+              onChanged(updatedSource)
+              void fetchTicketDetail(updatedSource.id).then((res) => {
+                setTicket(res.ticket)
+                setComments(res.comments)
+                setMergedFrom(res.mergedFrom ?? [])
+              })
+            }}
+          />
+        </>
       )}
     </div>
   )

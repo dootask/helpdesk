@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as PortalRouteImport } from './routes/portal'
 import { Route as ApiAnalyticsRouteImport } from './routes/api/analytics'
 import { Route as ApiCannedRouteImport } from './routes/api/canned'
+import { Route as ApiFaqsRouteImport } from './routes/api/faqs'
 import { Route as ApiMeRouteImport } from './routes/api/me'
 import { Route as ApiPortalRouteImport } from './routes/api/portal'
 import { Route as ApiQueuesRouteImport } from './routes/api/queues'
@@ -25,6 +26,8 @@ import { Route as ApiDootaskProjectsRouteImport } from './routes/api/dootask.pro
 import { Route as ApiDootaskTasksRouteImport } from './routes/api/dootask.tasks'
 import { Route as ApiDownloadsTokenRouteImport } from './routes/api/downloads.$token'
 import { Route as ApiDownloadsSignRouteImport } from './routes/api/downloads.sign'
+import { Route as ApiFaqsIdRouteImport } from './routes/api/faqs.$id'
+import { Route as ApiPortalFaqSuggestRouteImport } from './routes/api/portal.faq-suggest'
 import { Route as ApiPortalLookupRouteImport } from './routes/api/portal.lookup'
 import { Route as ApiPortalUploadRouteImport } from './routes/api/portal.upload'
 import { Route as ApiQueuesIdRouteImport } from './routes/api/queues.$id'
@@ -35,9 +38,12 @@ import { Route as ApiTicketsIdRouteImport } from './routes/api/tickets.$id'
 import { Route as ApiTicketsExportRouteImport } from './routes/api/tickets.export'
 import { Route as ApiUploadsIdRouteImport } from './routes/api/uploads.$id'
 import { Route as ApiUsersResolveRouteImport } from './routes/api/users.resolve'
+import { Route as ApiFaqsIdUseRouteImport } from './routes/api/faqs.$id.use'
+import { Route as ApiPortalFaqHelpfulIdRouteImport } from './routes/api/portal.faq-helpful.$id'
 import { Route as ApiPublicTrackTokenRouteImport } from './routes/api/public.track.$token'
 import { Route as ApiTicketsIdCommentsRouteImport } from './routes/api/tickets.$id.comments'
 import { Route as ApiTicketsIdCsatRouteImport } from './routes/api/tickets.$id.csat'
+import { Route as ApiTicketsIdMergeRouteImport } from './routes/api/tickets.$id.merge'
 import { Route as ApiTicketsIdTasksRouteImport } from './routes/api/tickets.$id.tasks'
 import { Route as ApiPublicTrackTokenCsatRouteImport } from './routes/api/public.track.$token.csat'
 import { Route as ApiPublicTrackTokenReplyRouteImport } from './routes/api/public.track.$token.reply'
@@ -61,6 +67,11 @@ const ApiAnalyticsRoute = ApiAnalyticsRouteImport.update({
 const ApiCannedRoute = ApiCannedRouteImport.update({
   id: '/api/canned',
   path: '/api/canned',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFaqsRoute = ApiFaqsRouteImport.update({
+  id: '/api/faqs',
+  path: '/api/faqs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMeRoute = ApiMeRouteImport.update({
@@ -123,6 +134,16 @@ const ApiDownloadsSignRoute = ApiDownloadsSignRouteImport.update({
   path: '/api/downloads/sign',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFaqsIdRoute = ApiFaqsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiFaqsRoute,
+} as any)
+const ApiPortalFaqSuggestRoute = ApiPortalFaqSuggestRouteImport.update({
+  id: '/faq-suggest',
+  path: '/faq-suggest',
+  getParentRoute: () => ApiPortalRoute,
+} as any)
 const ApiPortalLookupRoute = ApiPortalLookupRouteImport.update({
   id: '/lookup',
   path: '/lookup',
@@ -173,6 +194,16 @@ const ApiUsersResolveRoute = ApiUsersResolveRouteImport.update({
   path: '/api/users/resolve',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFaqsIdUseRoute = ApiFaqsIdUseRouteImport.update({
+  id: '/use',
+  path: '/use',
+  getParentRoute: () => ApiFaqsIdRoute,
+} as any)
+const ApiPortalFaqHelpfulIdRoute = ApiPortalFaqHelpfulIdRouteImport.update({
+  id: '/faq-helpful/$id',
+  path: '/faq-helpful/$id',
+  getParentRoute: () => ApiPortalRoute,
+} as any)
 const ApiPublicTrackTokenRoute = ApiPublicTrackTokenRouteImport.update({
   id: '/api/public/track/$token',
   path: '/api/public/track/$token',
@@ -186,6 +217,11 @@ const ApiTicketsIdCommentsRoute = ApiTicketsIdCommentsRouteImport.update({
 const ApiTicketsIdCsatRoute = ApiTicketsIdCsatRouteImport.update({
   id: '/csat',
   path: '/csat',
+  getParentRoute: () => ApiTicketsIdRoute,
+} as any)
+const ApiTicketsIdMergeRoute = ApiTicketsIdMergeRouteImport.update({
+  id: '/merge',
+  path: '/merge',
   getParentRoute: () => ApiTicketsIdRoute,
 } as any)
 const ApiTicketsIdTasksRoute = ApiTicketsIdTasksRouteImport.update({
@@ -215,6 +251,7 @@ export interface FileRoutesByFullPath {
   '/portal': typeof PortalRoute
   '/api/analytics': typeof ApiAnalyticsRoute
   '/api/canned': typeof ApiCannedRouteWithChildren
+  '/api/faqs': typeof ApiFaqsRouteWithChildren
   '/api/me': typeof ApiMeRoute
   '/api/portal': typeof ApiPortalRouteWithChildren
   '/api/queues': typeof ApiQueuesRouteWithChildren
@@ -227,6 +264,8 @@ export interface FileRoutesByFullPath {
   '/api/dootask/tasks': typeof ApiDootaskTasksRoute
   '/api/downloads/$token': typeof ApiDownloadsTokenRoute
   '/api/downloads/sign': typeof ApiDownloadsSignRoute
+  '/api/faqs/$id': typeof ApiFaqsIdRouteWithChildren
+  '/api/portal/faq-suggest': typeof ApiPortalFaqSuggestRoute
   '/api/portal/lookup': typeof ApiPortalLookupRoute
   '/api/portal/upload': typeof ApiPortalUploadRoute
   '/api/queues/$id': typeof ApiQueuesIdRoute
@@ -237,9 +276,12 @@ export interface FileRoutesByFullPath {
   '/api/tickets/export': typeof ApiTicketsExportRoute
   '/api/uploads/$id': typeof ApiUploadsIdRoute
   '/api/users/resolve': typeof ApiUsersResolveRoute
+  '/api/faqs/$id/use': typeof ApiFaqsIdUseRoute
+  '/api/portal/faq-helpful/$id': typeof ApiPortalFaqHelpfulIdRoute
   '/api/public/track/$token': typeof ApiPublicTrackTokenRouteWithChildren
   '/api/tickets/$id/comments': typeof ApiTicketsIdCommentsRoute
   '/api/tickets/$id/csat': typeof ApiTicketsIdCsatRoute
+  '/api/tickets/$id/merge': typeof ApiTicketsIdMergeRoute
   '/api/tickets/$id/tasks': typeof ApiTicketsIdTasksRouteWithChildren
   '/api/public/track/$token/csat': typeof ApiPublicTrackTokenCsatRoute
   '/api/public/track/$token/reply': typeof ApiPublicTrackTokenReplyRoute
@@ -250,6 +292,7 @@ export interface FileRoutesByTo {
   '/portal': typeof PortalRoute
   '/api/analytics': typeof ApiAnalyticsRoute
   '/api/canned': typeof ApiCannedRouteWithChildren
+  '/api/faqs': typeof ApiFaqsRouteWithChildren
   '/api/me': typeof ApiMeRoute
   '/api/portal': typeof ApiPortalRouteWithChildren
   '/api/queues': typeof ApiQueuesRouteWithChildren
@@ -262,6 +305,8 @@ export interface FileRoutesByTo {
   '/api/dootask/tasks': typeof ApiDootaskTasksRoute
   '/api/downloads/$token': typeof ApiDownloadsTokenRoute
   '/api/downloads/sign': typeof ApiDownloadsSignRoute
+  '/api/faqs/$id': typeof ApiFaqsIdRouteWithChildren
+  '/api/portal/faq-suggest': typeof ApiPortalFaqSuggestRoute
   '/api/portal/lookup': typeof ApiPortalLookupRoute
   '/api/portal/upload': typeof ApiPortalUploadRoute
   '/api/queues/$id': typeof ApiQueuesIdRoute
@@ -272,9 +317,12 @@ export interface FileRoutesByTo {
   '/api/tickets/export': typeof ApiTicketsExportRoute
   '/api/uploads/$id': typeof ApiUploadsIdRoute
   '/api/users/resolve': typeof ApiUsersResolveRoute
+  '/api/faqs/$id/use': typeof ApiFaqsIdUseRoute
+  '/api/portal/faq-helpful/$id': typeof ApiPortalFaqHelpfulIdRoute
   '/api/public/track/$token': typeof ApiPublicTrackTokenRouteWithChildren
   '/api/tickets/$id/comments': typeof ApiTicketsIdCommentsRoute
   '/api/tickets/$id/csat': typeof ApiTicketsIdCsatRoute
+  '/api/tickets/$id/merge': typeof ApiTicketsIdMergeRoute
   '/api/tickets/$id/tasks': typeof ApiTicketsIdTasksRouteWithChildren
   '/api/public/track/$token/csat': typeof ApiPublicTrackTokenCsatRoute
   '/api/public/track/$token/reply': typeof ApiPublicTrackTokenReplyRoute
@@ -286,6 +334,7 @@ export interface FileRoutesById {
   '/portal': typeof PortalRoute
   '/api/analytics': typeof ApiAnalyticsRoute
   '/api/canned': typeof ApiCannedRouteWithChildren
+  '/api/faqs': typeof ApiFaqsRouteWithChildren
   '/api/me': typeof ApiMeRoute
   '/api/portal': typeof ApiPortalRouteWithChildren
   '/api/queues': typeof ApiQueuesRouteWithChildren
@@ -298,6 +347,8 @@ export interface FileRoutesById {
   '/api/dootask/tasks': typeof ApiDootaskTasksRoute
   '/api/downloads/$token': typeof ApiDownloadsTokenRoute
   '/api/downloads/sign': typeof ApiDownloadsSignRoute
+  '/api/faqs/$id': typeof ApiFaqsIdRouteWithChildren
+  '/api/portal/faq-suggest': typeof ApiPortalFaqSuggestRoute
   '/api/portal/lookup': typeof ApiPortalLookupRoute
   '/api/portal/upload': typeof ApiPortalUploadRoute
   '/api/queues/$id': typeof ApiQueuesIdRoute
@@ -308,9 +359,12 @@ export interface FileRoutesById {
   '/api/tickets/export': typeof ApiTicketsExportRoute
   '/api/uploads/$id': typeof ApiUploadsIdRoute
   '/api/users/resolve': typeof ApiUsersResolveRoute
+  '/api/faqs/$id/use': typeof ApiFaqsIdUseRoute
+  '/api/portal/faq-helpful/$id': typeof ApiPortalFaqHelpfulIdRoute
   '/api/public/track/$token': typeof ApiPublicTrackTokenRouteWithChildren
   '/api/tickets/$id/comments': typeof ApiTicketsIdCommentsRoute
   '/api/tickets/$id/csat': typeof ApiTicketsIdCsatRoute
+  '/api/tickets/$id/merge': typeof ApiTicketsIdMergeRoute
   '/api/tickets/$id/tasks': typeof ApiTicketsIdTasksRouteWithChildren
   '/api/public/track/$token/csat': typeof ApiPublicTrackTokenCsatRoute
   '/api/public/track/$token/reply': typeof ApiPublicTrackTokenReplyRoute
@@ -323,6 +377,7 @@ export interface FileRouteTypes {
     | '/portal'
     | '/api/analytics'
     | '/api/canned'
+    | '/api/faqs'
     | '/api/me'
     | '/api/portal'
     | '/api/queues'
@@ -335,6 +390,8 @@ export interface FileRouteTypes {
     | '/api/dootask/tasks'
     | '/api/downloads/$token'
     | '/api/downloads/sign'
+    | '/api/faqs/$id'
+    | '/api/portal/faq-suggest'
     | '/api/portal/lookup'
     | '/api/portal/upload'
     | '/api/queues/$id'
@@ -345,9 +402,12 @@ export interface FileRouteTypes {
     | '/api/tickets/export'
     | '/api/uploads/$id'
     | '/api/users/resolve'
+    | '/api/faqs/$id/use'
+    | '/api/portal/faq-helpful/$id'
     | '/api/public/track/$token'
     | '/api/tickets/$id/comments'
     | '/api/tickets/$id/csat'
+    | '/api/tickets/$id/merge'
     | '/api/tickets/$id/tasks'
     | '/api/public/track/$token/csat'
     | '/api/public/track/$token/reply'
@@ -358,6 +418,7 @@ export interface FileRouteTypes {
     | '/portal'
     | '/api/analytics'
     | '/api/canned'
+    | '/api/faqs'
     | '/api/me'
     | '/api/portal'
     | '/api/queues'
@@ -370,6 +431,8 @@ export interface FileRouteTypes {
     | '/api/dootask/tasks'
     | '/api/downloads/$token'
     | '/api/downloads/sign'
+    | '/api/faqs/$id'
+    | '/api/portal/faq-suggest'
     | '/api/portal/lookup'
     | '/api/portal/upload'
     | '/api/queues/$id'
@@ -380,9 +443,12 @@ export interface FileRouteTypes {
     | '/api/tickets/export'
     | '/api/uploads/$id'
     | '/api/users/resolve'
+    | '/api/faqs/$id/use'
+    | '/api/portal/faq-helpful/$id'
     | '/api/public/track/$token'
     | '/api/tickets/$id/comments'
     | '/api/tickets/$id/csat'
+    | '/api/tickets/$id/merge'
     | '/api/tickets/$id/tasks'
     | '/api/public/track/$token/csat'
     | '/api/public/track/$token/reply'
@@ -393,6 +459,7 @@ export interface FileRouteTypes {
     | '/portal'
     | '/api/analytics'
     | '/api/canned'
+    | '/api/faqs'
     | '/api/me'
     | '/api/portal'
     | '/api/queues'
@@ -405,6 +472,8 @@ export interface FileRouteTypes {
     | '/api/dootask/tasks'
     | '/api/downloads/$token'
     | '/api/downloads/sign'
+    | '/api/faqs/$id'
+    | '/api/portal/faq-suggest'
     | '/api/portal/lookup'
     | '/api/portal/upload'
     | '/api/queues/$id'
@@ -415,9 +484,12 @@ export interface FileRouteTypes {
     | '/api/tickets/export'
     | '/api/uploads/$id'
     | '/api/users/resolve'
+    | '/api/faqs/$id/use'
+    | '/api/portal/faq-helpful/$id'
     | '/api/public/track/$token'
     | '/api/tickets/$id/comments'
     | '/api/tickets/$id/csat'
+    | '/api/tickets/$id/merge'
     | '/api/tickets/$id/tasks'
     | '/api/public/track/$token/csat'
     | '/api/public/track/$token/reply'
@@ -429,6 +501,7 @@ export interface RootRouteChildren {
   PortalRoute: typeof PortalRoute
   ApiAnalyticsRoute: typeof ApiAnalyticsRoute
   ApiCannedRoute: typeof ApiCannedRouteWithChildren
+  ApiFaqsRoute: typeof ApiFaqsRouteWithChildren
   ApiMeRoute: typeof ApiMeRoute
   ApiPortalRoute: typeof ApiPortalRouteWithChildren
   ApiQueuesRoute: typeof ApiQueuesRouteWithChildren
@@ -472,6 +545,13 @@ declare module '@tanstack/react-router' {
       path: '/api/canned'
       fullPath: '/api/canned'
       preLoaderRoute: typeof ApiCannedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/faqs': {
+      id: '/api/faqs'
+      path: '/api/faqs'
+      fullPath: '/api/faqs'
+      preLoaderRoute: typeof ApiFaqsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/me': {
@@ -558,6 +638,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDownloadsSignRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/faqs/$id': {
+      id: '/api/faqs/$id'
+      path: '/$id'
+      fullPath: '/api/faqs/$id'
+      preLoaderRoute: typeof ApiFaqsIdRouteImport
+      parentRoute: typeof ApiFaqsRoute
+    }
+    '/api/portal/faq-suggest': {
+      id: '/api/portal/faq-suggest'
+      path: '/faq-suggest'
+      fullPath: '/api/portal/faq-suggest'
+      preLoaderRoute: typeof ApiPortalFaqSuggestRouteImport
+      parentRoute: typeof ApiPortalRoute
+    }
     '/api/portal/lookup': {
       id: '/api/portal/lookup'
       path: '/lookup'
@@ -628,6 +722,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiUsersResolveRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/faqs/$id/use': {
+      id: '/api/faqs/$id/use'
+      path: '/use'
+      fullPath: '/api/faqs/$id/use'
+      preLoaderRoute: typeof ApiFaqsIdUseRouteImport
+      parentRoute: typeof ApiFaqsIdRoute
+    }
+    '/api/portal/faq-helpful/$id': {
+      id: '/api/portal/faq-helpful/$id'
+      path: '/faq-helpful/$id'
+      fullPath: '/api/portal/faq-helpful/$id'
+      preLoaderRoute: typeof ApiPortalFaqHelpfulIdRouteImport
+      parentRoute: typeof ApiPortalRoute
+    }
     '/api/public/track/$token': {
       id: '/api/public/track/$token'
       path: '/api/public/track/$token'
@@ -647,6 +755,13 @@ declare module '@tanstack/react-router' {
       path: '/csat'
       fullPath: '/api/tickets/$id/csat'
       preLoaderRoute: typeof ApiTicketsIdCsatRouteImport
+      parentRoute: typeof ApiTicketsIdRoute
+    }
+    '/api/tickets/$id/merge': {
+      id: '/api/tickets/$id/merge'
+      path: '/merge'
+      fullPath: '/api/tickets/$id/merge'
+      preLoaderRoute: typeof ApiTicketsIdMergeRouteImport
       parentRoute: typeof ApiTicketsIdRoute
     }
     '/api/tickets/$id/tasks': {
@@ -692,14 +807,41 @@ const ApiCannedRouteWithChildren = ApiCannedRoute._addFileChildren(
   ApiCannedRouteChildren,
 )
 
+interface ApiFaqsIdRouteChildren {
+  ApiFaqsIdUseRoute: typeof ApiFaqsIdUseRoute
+}
+
+const ApiFaqsIdRouteChildren: ApiFaqsIdRouteChildren = {
+  ApiFaqsIdUseRoute: ApiFaqsIdUseRoute,
+}
+
+const ApiFaqsIdRouteWithChildren = ApiFaqsIdRoute._addFileChildren(
+  ApiFaqsIdRouteChildren,
+)
+
+interface ApiFaqsRouteChildren {
+  ApiFaqsIdRoute: typeof ApiFaqsIdRouteWithChildren
+}
+
+const ApiFaqsRouteChildren: ApiFaqsRouteChildren = {
+  ApiFaqsIdRoute: ApiFaqsIdRouteWithChildren,
+}
+
+const ApiFaqsRouteWithChildren =
+  ApiFaqsRoute._addFileChildren(ApiFaqsRouteChildren)
+
 interface ApiPortalRouteChildren {
+  ApiPortalFaqSuggestRoute: typeof ApiPortalFaqSuggestRoute
   ApiPortalLookupRoute: typeof ApiPortalLookupRoute
   ApiPortalUploadRoute: typeof ApiPortalUploadRoute
+  ApiPortalFaqHelpfulIdRoute: typeof ApiPortalFaqHelpfulIdRoute
 }
 
 const ApiPortalRouteChildren: ApiPortalRouteChildren = {
+  ApiPortalFaqSuggestRoute: ApiPortalFaqSuggestRoute,
   ApiPortalLookupRoute: ApiPortalLookupRoute,
   ApiPortalUploadRoute: ApiPortalUploadRoute,
+  ApiPortalFaqHelpfulIdRoute: ApiPortalFaqHelpfulIdRoute,
 }
 
 const ApiPortalRouteWithChildren = ApiPortalRoute._addFileChildren(
@@ -748,12 +890,14 @@ const ApiTicketsIdTasksRouteWithChildren =
 interface ApiTicketsIdRouteChildren {
   ApiTicketsIdCommentsRoute: typeof ApiTicketsIdCommentsRoute
   ApiTicketsIdCsatRoute: typeof ApiTicketsIdCsatRoute
+  ApiTicketsIdMergeRoute: typeof ApiTicketsIdMergeRoute
   ApiTicketsIdTasksRoute: typeof ApiTicketsIdTasksRouteWithChildren
 }
 
 const ApiTicketsIdRouteChildren: ApiTicketsIdRouteChildren = {
   ApiTicketsIdCommentsRoute: ApiTicketsIdCommentsRoute,
   ApiTicketsIdCsatRoute: ApiTicketsIdCsatRoute,
+  ApiTicketsIdMergeRoute: ApiTicketsIdMergeRoute,
   ApiTicketsIdTasksRoute: ApiTicketsIdTasksRouteWithChildren,
 }
 
@@ -805,6 +949,7 @@ const rootRouteChildren: RootRouteChildren = {
   PortalRoute: PortalRoute,
   ApiAnalyticsRoute: ApiAnalyticsRoute,
   ApiCannedRoute: ApiCannedRouteWithChildren,
+  ApiFaqsRoute: ApiFaqsRouteWithChildren,
   ApiMeRoute: ApiMeRoute,
   ApiPortalRoute: ApiPortalRouteWithChildren,
   ApiQueuesRoute: ApiQueuesRouteWithChildren,

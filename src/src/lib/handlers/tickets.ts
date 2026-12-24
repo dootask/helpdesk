@@ -18,6 +18,7 @@ import {
   notifyTicketAssigned,
   refreshAllAgentBadges,
 } from '#/lib/notifications'
+import { listFaqs } from '#/lib/repo/faqs'
 import {
   getBotConfig,
   getPortalSettings,
@@ -35,7 +36,9 @@ import {
   getAnalyticsSummary,
   getTicketById,
   getTicketComments,
+  listMergedFromTickets,
   listTickets,
+  mergeTicketIntoTarget,
   submitTicketCsat,
   updateTicket,
 } from '#/lib/repo/tickets'
@@ -76,10 +79,11 @@ export async function handleGetMe(request: Request): Promise<Response> {
 
   return Response.json({
     user,
-    version: process.env.HELPDESK_VERSION || '0.2.0',
+    version: process.env.HELPDESK_VERSION || '0.3.0',
     queues: listQueues(),
     slaPolicies: listSlaPolicies(),
     cannedResponses: user.isAgent ? listCannedResponses() : [],
+    faqs: user.isAgent ? listFaqs() : [],
     portalSettings: getPortalSettings(),
     botReady: Boolean(getBotConfig().token),
   })
@@ -205,7 +209,54 @@ export async function handleGetTicket(
   }
 
   const comments = getTicketComments(ticket.id, user.isAgent)
-  return Response.json({ ticket, comments })
+  const mergedFrom = user.isAgent ? listMergedFromTickets(ticket.id) : []
+  return Response.json({ ticket, comments, mergedFrom })
+}
+
+export async function handleMergeTicket(
+  request: Request,
+  id: string,
+): Promise<Response> {
+  const user = await requireAgent(request)
+  if (user instanceof Response) return user
+
+  const body = await readJson<{
+    targetTicketId?: string
+    publicNote?: string
+  }>(request)
+  const targetTicketId = body?.targetTicketId?.trim() ?? ''
+  if (!targetTicketId) {
+    return badRequest('请选择要合并到的主工单')
+  }
+
+  try {
+    const { sourceTicket, targetTicket } = mergeTicketIntoTarget({
+      sourceId: id,
+      targetId: targetTicketId,
+      operatorId: user.userid,
+      operatorName: user.nickname,
+      operatorAvatar: user.avatar || '',
+      publicNote: body?.publicNote,
+    })
+
+    void refreshAllAgentBadges(
+      [sourceTicket.assigneeId, targetTicket.assigneeId].filter(
+        (n): n is number => typeof n === 'number' && n > 0,
+      ),
+    )
+
+    return Response.json({
+      ticket: sourceTicket,
+      targetTicket: {
+        id: targetTicket.id,
+        ticketNo: targetTicket.ticketNo,
+        title: targetTicket.title,
+        status: targetTicket.status,
+      },
+    })
+  } catch (e) {
+    return badRequest((e as Error).message)
+  }
 }
 
 export async function handleUpdateTicket(

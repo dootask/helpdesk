@@ -9,6 +9,7 @@ import {
 import type {
   AnalyticsSummary,
   AuthUser,
+  MergedTicketRef,
   PublicTicketView,
   Ticket,
   TicketComment,
@@ -50,6 +51,8 @@ interface TicketRow {
   csat_score: number | null
   csat_comment: string
   csat_submitted_at: string | null
+  merged_into_id?: string | null
+  merged_into_code?: string | null
   created_at: string
   updated_at: string
   comment_count?: number
@@ -112,6 +115,8 @@ function hydrateTicket(
     csatScore: row.csat_score,
     csatComment: row.csat_comment,
     csatSubmittedAt: row.csat_submitted_at,
+    mergedIntoId: row.merged_into_id ?? null,
+    mergedIntoCode: row.merged_into_code ?? null,
     slaStatus: evaluateTicketSla(
       {
         status: row.status,
@@ -483,6 +488,130 @@ export function deleteTicket(id: string): boolean {
   return info.changes > 0
 }
 
+export function listMergedFromTickets(ticketId: string): Array<MergedTicketRef> {
+  const db = getDb()
+  const rows = db
+    .prepare(
+      `SELECT id, ticket_no, title, created_at
+       FROM tickets
+       WHERE merged_into_id = ?
+       ORDER BY created_at DESC`,
+    )
+    .all(ticketId) as Array<{
+    id: string
+    ticket_no: string
+    title: string
+    created_at: string
+  }>
+  return rows.map((r) => ({
+    id: r.id,
+    code: r.ticket_no,
+    title: r.title,
+    createdAt: r.created_at,
+  }))
+}
+
+export function mergeTicketIntoTarget(params: {
+  sourceId: string
+  targetId: string
+  operatorId: number
+  operatorName: string
+  operatorAvatar?: string
+  publicNote?: string
+}): { sourceTicket: Ticket; targetTicket: Ticket } {
+  const db = getDb()
+
+  const tx = db.transaction(() => {
+    const source = getTicketById(params.sourceId)
+    if (!source) {
+      throw new Error('待合并的源工单不存在')
+    }
+    const target = getTicketById(params.targetId)
+    if (!target) {
+      throw new Error('目标主工单不存在')
+    }
+    if (source.id === target.id) {
+      throw new Error('不能将工单合并到自身')
+    }
+    if (source.mergedIntoId) {
+      throw new Error(`该工单已合并至 ${source.mergedIntoCode || source.mergedIntoId}，不可重复合并`)
+    }
+    if (target.mergedIntoId) {
+      throw new Error(`目标工单 ${target.ticketNo} 本身已被合并，请选择有效主工单`)
+    }
+
+    const nowIso = new Date().toISOString()
+
+    // 1. 关闭重复工单并写入 merged_into_id / merged_into_code
+    db.prepare(
+      `UPDATE tickets
+       SET status = 'closed',
+           merged_into_id = ?,
+           merged_into_code = ?,
+           resolved_at = COALESCE(resolved_at, ?),
+           closed_at = COALESCE(closed_at, ?),
+           updated_at = ?
+       WHERE id = ?`,
+    ).run(target.id, target.ticketNo, nowIso, nowIso, nowIso, source.id)
+
+    // 2. 在重复工单写入公开说明（绝不泄露主工单 trackToken 或内部备注）
+    const publicMsg =
+      params.publicNote?.trim() ||
+      `本工单已合并至主工单 ${target.ticketNo}（${target.title}）统一跟进处理。`
+    db.prepare(
+      `INSERT INTO ticket_comments (
+        id, ticket_id, visibility, author_type, author_id, author_name, author_avatar,
+        content, attachments_json, created_at
+      ) VALUES (?, ?, 'public', 'agent', ?, ?, ?, ?, '[]', ?)`,
+    ).run(
+      `cmt_${crypto.randomBytes(8).toString('hex')}`,
+      source.id,
+      params.operatorId,
+      params.operatorName,
+      params.operatorAvatar ?? '',
+      publicMsg,
+      nowIso,
+    )
+
+    // 3. 在主工单写入内部备注与重复工单正文摘要
+    const summaryExcerpt = source.description.trim()
+      ? source.description.trim().slice(0, 600)
+      : '（无详细描述）'
+    const internalMsg = [
+      `已合并重复工单 ${source.ticketNo}（${source.title}，提交人：${source.requesterName}）到此工单`,
+      '',
+      '【原工单正文摘要】',
+      summaryExcerpt,
+    ].join('\n')
+    db.prepare(
+      `INSERT INTO ticket_comments (
+        id, ticket_id, visibility, author_type, author_id, author_name, author_avatar,
+        content, attachments_json, created_at
+      ) VALUES (?, ?, 'internal', 'agent', ?, ?, ?, ?, '[]', ?)`,
+    ).run(
+      `cmt_${crypto.randomBytes(8).toString('hex')}`,
+      target.id,
+      params.operatorId,
+      params.operatorName,
+      params.operatorAvatar ?? '',
+      internalMsg,
+      nowIso,
+    )
+
+    db.prepare('UPDATE tickets SET updated_at = ? WHERE id = ?').run(
+      nowIso,
+      target.id,
+    )
+
+    return {
+      sourceTicket: getTicketById(source.id)!,
+      targetTicket: getTicketById(target.id)!,
+    }
+  })
+
+  return tx()
+}
+
 export function addTicketComment(input: {
   ticketId: string
   visibility: 'public' | 'internal'
@@ -614,6 +743,7 @@ export function getPublicTicketByToken(
     csatScore: ticket.csatScore,
     csatComment: ticket.csatComment,
     csatSubmittedAt: ticket.csatSubmittedAt,
+    mergedIntoCode: ticket.mergedIntoCode,
     slaStatus: ticket.slaStatus,
     comments: publicComments,
     createdAt: ticket.createdAt,

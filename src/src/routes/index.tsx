@@ -34,6 +34,7 @@ import { TicketDetailDrawer } from '#/components/TicketDetailDrawer'
 import type {
   AuthUser,
   CannedResponse,
+  FaqArticle,
   PortalSettings,
   QueueItem,
   SlaPolicy,
@@ -69,6 +70,7 @@ function HelpdeskHomePage() {
   const [queues, setQueues] = useState<Array<QueueItem>>([])
   const [slaPolicies, setSlaPolicies] = useState<Array<SlaPolicy>>([])
   const [cannedResponses, setCannedResponses] = useState<Array<CannedResponse>>([])
+  const [faqs, setFaqs] = useState<Array<FaqArticle>>([])
   const [portalSettings, setPortalSettings] = useState<PortalSettings>({
     enabled: true,
     title: '',
@@ -130,6 +132,7 @@ function HelpdeskHomePage() {
         setQueues(res.queues)
         setSlaPolicies(res.slaPolicies)
         setCannedResponses(res.cannedResponses)
+        setFaqs(res.faqs ?? [])
         setPortalSettings(res.portalSettings)
         setBotReady(res.botReady)
         if (!res.user.isAgent) {
@@ -320,11 +323,13 @@ function HelpdeskHomePage() {
             queues={queues}
             slaPolicies={slaPolicies}
             cannedResponses={cannedResponses}
+            faqs={faqs}
             portalSettings={portalSettings}
             botReady={botReady}
             onQueuesChange={setQueues}
             onSlaChange={setSlaPolicies}
             onCannedChange={setCannedResponses}
+            onFaqsChange={setFaqs}
             onPortalChange={setPortalSettings}
           />
         ) : (
@@ -722,7 +727,9 @@ function HelpdeskHomePage() {
         user={user}
         queues={queues}
         cannedResponses={cannedResponses}
+        faqs={faqs}
         onClose={() => setSelectedTicketId(null)}
+        onSelectTicket={(tid) => setSelectedTicketId(tid)}
         onChanged={(updated) => {
           setTickets((prev) =>
             prev.map((item) => (item.id === updated.id ? updated : item)),
@@ -732,6 +739,13 @@ function HelpdeskHomePage() {
         onDeleted={(deletedId) => {
           setTickets((prev) => prev.filter((item) => item.id !== deletedId))
           void loadTickets()
+        }}
+        onFaqUsed={(faqId) => {
+          setFaqs((prev) =>
+            prev.map((f) =>
+              f.id === faqId ? { ...f, usageCount: f.usageCount + 1 } : f,
+            ),
+          )
         }}
       />
 

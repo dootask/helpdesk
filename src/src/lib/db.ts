@@ -137,6 +137,23 @@ function initSchema(db: Database.Database): void {
 
     CREATE INDEX IF NOT EXISTS idx_task_links_ticket
       ON ticket_task_links(ticket_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS faq_articles (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      content TEXT NOT NULL,
+      keywords TEXT NOT NULL DEFAULT '',
+      queue_id TEXT,
+      published INTEGER NOT NULL DEFAULT 1,
+      helpful_count INTEGER NOT NULL DEFAULT 0,
+      usage_count INTEGER NOT NULL DEFAULT 0,
+      updated_by INTEGER,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_faq_published_updated
+      ON faq_articles(published, updated_at DESC);
   `)
 
   migrateSchema(db)
@@ -162,6 +179,22 @@ function migrateSchema(db: Database.Database): void {
   if (!queueCols.has('last_assigned_user_id')) {
     db.exec('ALTER TABLE queues ADD COLUMN last_assigned_user_id INTEGER')
   }
+
+  const ticketCols = new Set(
+    (
+      db.prepare('PRAGMA table_info(tickets)').all() as Array<{ name: string }>
+    ).map((c) => c.name),
+  )
+
+  if (!ticketCols.has('merged_into_id')) {
+    db.exec('ALTER TABLE tickets ADD COLUMN merged_into_id TEXT')
+  }
+  if (!ticketCols.has('merged_into_code')) {
+    db.exec('ALTER TABLE tickets ADD COLUMN merged_into_code TEXT')
+  }
+  db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_tickets_merged_into ON tickets(merged_into_id)',
+  )
 }
 
 function ensureDefaults(db: Database.Database): void {
@@ -240,6 +273,63 @@ function ensureDefaults(db: Database.Database): void {
         subtitle: '无需登录即可提交支持请求，并通过专属查询码实时跟踪处理进展。',
         defaultQueueId: 'q_tech',
       }),
+    )
+  }
+
+  const faqCount = (
+    db.prepare('SELECT COUNT(*) AS cnt FROM faq_articles').get() as {
+      cnt: number
+    }
+  ).cnt
+  if (faqCount === 0) {
+    const insertFaq = db.prepare(`
+      INSERT INTO faq_articles (
+        id, title, content, keywords, queue_id, published, helpful_count, usage_count, updated_by, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, 1, ?, ?, NULL, ?, ?)
+    `)
+    insertFaq.run(
+      'faq_reset_pwd',
+      '如何重置登录密码与解锁账号',
+      '1. 在登录页点击「忘记密码」，输入绑定的企业邮箱获取 6 位验证码即可自助重置。\n2. 若连续输错密码 5 次触发临时锁定，请等待 15 分钟自动解锁，或联系团队管理员在「系统管理 → 成员管理」中一键解锁。',
+      '密码,重置,登录,解锁,账号,忘记密码,password,login',
+      'q_account',
+      12,
+      5,
+      nowIso,
+      nowIso,
+    )
+    insertFaq.run(
+      'faq_pdf_font',
+      '导出 PDF 中文乱码或格式异常排查',
+      '1. 请确认服务端容器已安装中文字体包（如 fonts-noto-cjk）并在导出前刷新页面。\n2. 若使用浏览器「打印另存为 PDF」，建议切换至最新版 Chrome / Edge 并勾选「背景图形」。\n3. 如仍有异常，请提供导出时间与样例截图，我们将协助核查模板渲染日志。',
+      'PDF,导出,乱码,中文,字体,报表,格式,export',
+      'q_tech',
+      8,
+      3,
+      nowIso,
+      nowIso,
+    )
+    insertFaq.run(
+      'faq_mobile_push',
+      '移动端收不到推送通知排查步骤',
+      '1. 检查手机系统「设置 → 通知」中是否已允许 DooTask 发送横幅与锁屏通知。\n2. 安卓设备请将 DooTask 加入电池优化白名单并允许后台自启动；iOS 设备请确认未开启专注/勿扰模式。\n3. 在 DooTask 客户端「我的 → 消息通知」中确认未开启「桌面在线时静音移动端」。',
+      '推送,通知,iOS,Android,移动端,收不到,延迟,App,push',
+      'q_tech',
+      15,
+      4,
+      nowIso,
+      nowIso,
+    )
+    insertFaq.run(
+      'faq_perm_apply',
+      '如何申请开通项目/知识库权限',
+      '1. 项目成员权限：请联系对应项目的负责人，在项目右上角「设置 → 成员管理」中直接邀请加入。\n2. 知识库与 SSO 权限：请确认所属部门已同步至组织架构；如需跨部门只读或编辑权限，请在工单中注明目标空间名称与所需角色（只读/编辑/管理）。',
+      '权限,项目,知识库,SSO,GitLab,开通,申请,成员,permission',
+      'q_account',
+      6,
+      2,
+      nowIso,
+      nowIso,
     )
   }
 }

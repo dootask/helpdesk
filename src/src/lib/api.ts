@@ -6,6 +6,8 @@ import type {
   DooTaskProjectLite,
   DooTaskTaskLite,
   EnrichedTicketTaskLink,
+  FaqArticle,
+  MergedTicketRef,
   PortalSettings,
   PublicTicketView,
   QueueAssignMode,
@@ -65,6 +67,7 @@ export interface MeResponse {
   queues: Array<QueueItem>
   slaPolicies: Array<SlaPolicy>
   cannedResponses: Array<CannedResponse>
+  faqs: Array<FaqArticle>
   portalSettings: PortalSettings
   botReady: boolean
 }
@@ -112,10 +115,25 @@ export function createInternalTicket(body: {
   return apiFetch('/tickets', { method: 'POST', body })
 }
 
-export function fetchTicketDetail(
-  id: string,
-): Promise<{ ticket: Ticket; comments: Array<TicketComment> }> {
+export function fetchTicketDetail(id: string): Promise<{
+  ticket: Ticket
+  comments: Array<TicketComment>
+  mergedFrom: Array<MergedTicketRef>
+}> {
   return apiFetch(`/tickets/${encodeURIComponent(id)}`)
+}
+
+export function mergeTicketApi(
+  id: string,
+  body: { targetTicketId: string; publicNote?: string },
+): Promise<{
+  ticket: Ticket
+  targetTicket: { id: string; ticketNo: string; title: string; status: TicketStatus }
+}> {
+  return apiFetch(`/tickets/${encodeURIComponent(id)}/merge`, {
+    method: 'POST',
+    body,
+  })
 }
 
 export function updateTicketApi(
@@ -394,6 +412,75 @@ export function postPublicCsat(
   return apiFetch(`/public/track/${encodeURIComponent(token)}/csat`, {
     method: 'POST',
     body,
+    public: true,
+  })
+}
+
+// ---- FAQ APIs ----
+
+export function fetchFaqsApi(): Promise<{ faqs: Array<FaqArticle> }> {
+  return apiFetch('/faqs')
+}
+
+export function createFaqApi(body: {
+  title: string
+  content: string
+  keywords: string
+  queueId: string | null
+  published: boolean
+}): Promise<{ faq: FaqArticle; faqs: Array<FaqArticle> }> {
+  return apiFetch('/faqs', { method: 'POST', body })
+}
+
+export function updateFaqApi(
+  id: string,
+  patch: {
+    title?: string
+    content?: string
+    keywords?: string
+    queueId?: string | null
+    published?: boolean
+  },
+): Promise<{ faq: FaqArticle; faqs: Array<FaqArticle> }> {
+  return apiFetch(`/faqs/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: patch,
+  })
+}
+
+export function deleteFaqApi(
+  id: string,
+): Promise<{ deleted: boolean; faqs: Array<FaqArticle> }> {
+  return apiFetch(`/faqs/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function useFaqApi(id: string): Promise<{ faq: FaqArticle }> {
+  return apiFetch(`/faqs/${encodeURIComponent(id)}/use`, { method: 'POST' })
+}
+
+export interface PortalFaqSuggestion {
+  id: string
+  title: string
+  content: string
+  queueId: string | null
+  helpfulCount: number
+}
+
+export function suggestPortalFaqsApi(
+  q: string,
+  queueId?: string | null,
+): Promise<{ items: Array<PortalFaqSuggestion> }> {
+  const qs = new URLSearchParams()
+  qs.set('q', q)
+  if (queueId) qs.set('queueId', queueId)
+  return apiFetch(`/portal/faq-suggest?${qs.toString()}`, { public: true })
+}
+
+export function markPortalFaqHelpfulApi(
+  id: string,
+): Promise<{ ok: boolean; helpfulCount: number }> {
+  return apiFetch(`/portal/faq-helpful/${encodeURIComponent(id)}`, {
+    method: 'POST',
     public: true,
   })
 }

@@ -8,6 +8,12 @@ import {
   setTokenVerifierForTesting,
 } from '#/lib/dootask-server'
 import {
+  handleCreateFaq,
+  handlePortalFaqHelpful,
+  handlePortalFaqSuggest,
+  handleUseFaq,
+} from '#/lib/handlers/faqs'
+import {
   handleGetPublicTicket,
   handlePortalCreateTicket,
   handlePublicCsat,
@@ -26,6 +32,7 @@ import {
   handleGetMe,
   handleGetTicket,
   handleListTickets,
+  handleMergeTicket,
   handleUpdateTicket,
 } from '#/lib/handlers/tickets'
 import { runSlaScan } from '#/lib/notifications'
@@ -733,5 +740,212 @@ describe('v0.2.0 Smart Auto-Assignment & DooTask Task Linking', () => {
     )
     const afterJson = (await afterDel.json()) as { tasks: Array<unknown> }
     expect(afterJson.tasks.length).toBe(0)
+  })
+})
+
+describe('v0.3.0 Duplicate Ticket Merge & Portal FAQ Deflection', () => {
+  beforeEach(() => {
+    resetDbForTesting({ seed: false })
+    process.env.HELPDESK_AGENT_USER_IDS = '10'
+    setTokenVerifierForTesting(async (token) => {
+      if (token === 'agent-token') {
+        return {
+          userid: 10,
+          nickname: '坐席A',
+          email: 'a@local',
+          identity: ['user'],
+        }
+      }
+      return null
+    })
+  })
+
+  it('merges duplicate tickets atomically, prevents self/double merge, and isolates secrets on public tracker', async () => {
+    const primary = createTicket({
+      title: '主工单：登录验证码收不到',
+      description: '邮件服务器发信延迟',
+      queueId: 'q_account',
+      source: 'portal',
+      requesterType: 'external',
+      requesterId: null,
+      requesterName: '客户甲',
+      requesterEmail: 'a@example.com',
+    })
+    const dup = createTicket({
+      title: '重复工单：忘记密码收不到邮件',
+      description: '点击忘记密码 5 分钟没收到验证码邮件',
+      queueId: 'q_account',
+      source: 'portal',
+      requesterType: 'external',
+      requesterId: null,
+      requesterName: '客户乙',
+      requesterEmail: 'b@example.com',
+    })
+    const third = createTicket({
+      title: '第三条工单',
+      description: '用于验证禁止合并到已合并工单',
+      queueId: 'q_account',
+      source: 'internal',
+      requesterType: 'internal',
+      requesterId: 20,
+      requesterName: '员工',
+    })
+
+    // 1. Self-merge rejected (400)
+    const selfRes = await handleMergeTicket(
+      new Request(`http://localhost/apps/helpdesk/api/tickets/${dup.id}/merge`, {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer agent-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ targetTicketId: dup.id }),
+      }),
+      dup.id,
+    )
+    expect(selfRes.status).toBe(400)
+
+    // 2. Valid merge
+    const mergeRes = await handleMergeTicket(
+      new Request(`http://localhost/apps/helpdesk/api/tickets/${dup.id}/merge`, {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer agent-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ targetTicketId: primary.id }),
+      }),
+      dup.id,
+    )
+    expect(mergeRes.status).toBe(200)
+    const mergedJson = (await mergeRes.json()) as {
+      ticket: { status: string; mergedIntoId: string; mergedIntoCode: string }
+    }
+    expect(mergedJson.ticket.status).toBe('closed')
+    expect(mergedJson.ticket.mergedIntoId).toBe(primary.id)
+    expect(mergedJson.ticket.mergedIntoCode).toBe(primary.ticketNo)
+
+    // 3. Re-merging already-merged ticket rejected (400)
+    const doubleRes = await handleMergeTicket(
+      new Request(`http://localhost/apps/helpdesk/api/tickets/${dup.id}/merge`, {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer agent-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ targetTicketId: third.id }),
+      }),
+      dup.id,
+    )
+    expect(doubleRes.status).toBe(400)
+
+    // 4. Merging INTO an already-merged ticket rejected (400)
+    const intoMergedRes = await handleMergeTicket(
+      new Request(`http://localhost/apps/helpdesk/api/tickets/${third.id}/merge`, {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer agent-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ targetTicketId: dup.id }),
+      }),
+      third.id,
+    )
+    expect(intoMergedRes.status).toBe(400)
+
+    // 5. Primary ticket has internal note + mergedFrom entry
+    const primaryDetailRes = await handleGetTicket(
+      new Request(`http://localhost/apps/helpdesk/api/tickets/${primary.id}`, {
+        headers: { Authorization: 'Bearer agent-token' },
+      }),
+      primary.id,
+    )
+    const primaryDetail = (await primaryDetailRes.json()) as {
+      comments: Array<{ visibility: string; content: string }>
+      mergedFrom: Array<{ id: string; code: string }>
+    }
+    expect(primaryDetail.mergedFrom.length).toBe(1)
+    expect(primaryDetail.mergedFrom[0].code).toBe(dup.ticketNo)
+    expect(
+      primaryDetail.comments.some(
+        (c) =>
+          c.visibility === 'internal' &&
+          c.content.includes(dup.ticketNo) &&
+          c.content.includes('5 分钟没收到验证码邮件'),
+      ),
+    ).toBe(true)
+
+    // 6. Public tracker on merged dup ticket shows public notice & code, NEVER leaks primary trackToken or internal notes
+    const pubDupRes = await handleGetPublicTicket(dup.trackToken)
+    expect(pubDupRes.status).toBe(200)
+    const pubDupText = await pubDupRes.text()
+    expect(pubDupText).toContain(primary.ticketNo)
+    expect(pubDupText).not.toContain(primary.trackToken)
+  })
+
+  it('suggests only published FAQs, ranks matches, and tracks helpful & usage counts', async () => {
+    // Create an unpublished draft FAQ that matches "PDF"
+    const draftRes = await handleCreateFaq(
+      new Request('http://localhost/apps/helpdesk/api/faqs', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer agent-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          title: '内部草稿：PDF 乱码内部调试命令',
+          content: '仅供内部研发使用，不得公开',
+          keywords: 'PDF,乱码,内部',
+          queueId: 'q_tech',
+          published: false,
+        }),
+      }),
+    )
+    expect(draftRes.status).toBe(201)
+    const draftFaq = ((await draftRes.json()) as { faq: { id: string } }).faq
+
+    // Query < 2 chars returns empty
+    const shortRes = await handlePortalFaqSuggest(
+      new Request('http://localhost/apps/helpdesk/api/portal/faq-suggest?q=P'),
+    )
+    const shortJson = (await shortRes.json()) as { items: Array<unknown> }
+    expect(shortJson.items.length).toBe(0)
+
+    // Query "PDF 导出乱码" matches seeded published FAQ, NEVER returns draft FAQ
+    const matchRes = await handlePortalFaqSuggest(
+      new Request(
+        `http://localhost/apps/helpdesk/api/portal/faq-suggest?q=${encodeURIComponent('导出 PDF 中文乱码')}&queueId=q_tech`,
+      ),
+    )
+    const matchJson = (await matchRes.json()) as {
+      items: Array<{ id: string; title: string; helpfulCount: number }>
+    }
+    expect(matchJson.items.length).toBeGreaterThan(0)
+    expect(matchJson.items.length).toBeLessThanOrEqual(3)
+    expect(matchJson.items[0].id).toBe('faq_pdf_font')
+    expect(matchJson.items.some((f) => f.id === draftFaq.id)).toBe(false)
+
+    // Helpful count increment on published FAQ
+    const beforeCount = matchJson.items[0].helpfulCount
+    const helpfulRes = await handlePortalFaqHelpful('faq_pdf_font')
+    expect(helpfulRes.status).toBe(200)
+    const helpfulJson = (await helpfulRes.json()) as { helpfulCount: number }
+    expect(helpfulJson.helpfulCount).toBe(beforeCount + 1)
+
+    // Unpublished FAQ cannot be marked helpful publicly
+    const draftHelpful = await handlePortalFaqHelpful(draftFaq.id)
+    expect(draftHelpful.status).toBe(404)
+
+    // Agent FAQ citation increments usageCount
+    const useRes = await handleUseFaq(
+      new Request('http://localhost/apps/helpdesk/api/faqs/faq_pdf_font/use', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer agent-token' },
+      }),
+      'faq_pdf_font',
+    )
+    expect(useRes.status).toBe(200)
+    const useJson = (await useRes.json()) as { faq: { usageCount: number } }
+    expect(useJson.faq.usageCount).toBe(4) // seeded 3 + 1
   })
 })
