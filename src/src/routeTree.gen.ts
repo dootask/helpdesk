@@ -32,6 +32,7 @@ import { Route as ApiPortalLookupRouteImport } from './routes/api/portal.lookup'
 import { Route as ApiPortalUploadRouteImport } from './routes/api/portal.upload'
 import { Route as ApiQueuesIdRouteImport } from './routes/api/queues.$id'
 import { Route as ApiSettingsPortalRouteImport } from './routes/api/settings.portal'
+import { Route as ApiSettingsPortalLogoRouteImport } from './routes/api/settings.portal-logo'
 import { Route as ApiSettingsSlaRouteImport } from './routes/api/settings.sla'
 import { Route as ApiSettingsTestNotifyRouteImport } from './routes/api/settings.test-notify'
 import { Route as ApiTicketsIdRouteImport } from './routes/api/tickets.$id'
@@ -164,6 +165,11 @@ const ApiSettingsPortalRoute = ApiSettingsPortalRouteImport.update({
   path: '/portal',
   getParentRoute: () => ApiSettingsRoute,
 } as any)
+const ApiSettingsPortalLogoRoute = ApiSettingsPortalLogoRouteImport.update({
+  id: '/portal-logo',
+  path: '/portal-logo',
+  getParentRoute: () => ApiSettingsRoute,
+} as any)
 const ApiSettingsSlaRoute = ApiSettingsSlaRouteImport.update({
   id: '/sla',
   path: '/sla',
@@ -270,6 +276,7 @@ export interface FileRoutesByFullPath {
   '/api/portal/upload': typeof ApiPortalUploadRoute
   '/api/queues/$id': typeof ApiQueuesIdRoute
   '/api/settings/portal': typeof ApiSettingsPortalRoute
+  '/api/settings/portal-logo': typeof ApiSettingsPortalLogoRoute
   '/api/settings/sla': typeof ApiSettingsSlaRoute
   '/api/settings/test-notify': typeof ApiSettingsTestNotifyRoute
   '/api/tickets/$id': typeof ApiTicketsIdRouteWithChildren
@@ -311,6 +318,7 @@ export interface FileRoutesByTo {
   '/api/portal/upload': typeof ApiPortalUploadRoute
   '/api/queues/$id': typeof ApiQueuesIdRoute
   '/api/settings/portal': typeof ApiSettingsPortalRoute
+  '/api/settings/portal-logo': typeof ApiSettingsPortalLogoRoute
   '/api/settings/sla': typeof ApiSettingsSlaRoute
   '/api/settings/test-notify': typeof ApiSettingsTestNotifyRoute
   '/api/tickets/$id': typeof ApiTicketsIdRouteWithChildren
@@ -353,6 +361,7 @@ export interface FileRoutesById {
   '/api/portal/upload': typeof ApiPortalUploadRoute
   '/api/queues/$id': typeof ApiQueuesIdRoute
   '/api/settings/portal': typeof ApiSettingsPortalRoute
+  '/api/settings/portal-logo': typeof ApiSettingsPortalLogoRoute
   '/api/settings/sla': typeof ApiSettingsSlaRoute
   '/api/settings/test-notify': typeof ApiSettingsTestNotifyRoute
   '/api/tickets/$id': typeof ApiTicketsIdRouteWithChildren
@@ -396,6 +405,7 @@ export interface FileRouteTypes {
     | '/api/portal/upload'
     | '/api/queues/$id'
     | '/api/settings/portal'
+    | '/api/settings/portal-logo'
     | '/api/settings/sla'
     | '/api/settings/test-notify'
     | '/api/tickets/$id'
@@ -437,6 +447,7 @@ export interface FileRouteTypes {
     | '/api/portal/upload'
     | '/api/queues/$id'
     | '/api/settings/portal'
+    | '/api/settings/portal-logo'
     | '/api/settings/sla'
     | '/api/settings/test-notify'
     | '/api/tickets/$id'
@@ -478,6 +489,7 @@ export interface FileRouteTypes {
     | '/api/portal/upload'
     | '/api/queues/$id'
     | '/api/settings/portal'
+    | '/api/settings/portal-logo'
     | '/api/settings/sla'
     | '/api/settings/test-notify'
     | '/api/tickets/$id'
@@ -680,6 +692,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSettingsPortalRouteImport
       parentRoute: typeof ApiSettingsRoute
     }
+    '/api/settings/portal-logo': {
+      id: '/api/settings/portal-logo'
+      path: '/portal-logo'
+      fullPath: '/api/settings/portal-logo'
+      preLoaderRoute: typeof ApiSettingsPortalLogoRouteImport
+      parentRoute: typeof ApiSettingsRoute
+    }
     '/api/settings/sla': {
       id: '/api/settings/sla'
       path: '/sla'
@@ -862,12 +881,14 @@ const ApiQueuesRouteWithChildren = ApiQueuesRoute._addFileChildren(
 
 interface ApiSettingsRouteChildren {
   ApiSettingsPortalRoute: typeof ApiSettingsPortalRoute
+  ApiSettingsPortalLogoRoute: typeof ApiSettingsPortalLogoRoute
   ApiSettingsSlaRoute: typeof ApiSettingsSlaRoute
   ApiSettingsTestNotifyRoute: typeof ApiSettingsTestNotifyRoute
 }
 
 const ApiSettingsRouteChildren: ApiSettingsRouteChildren = {
   ApiSettingsPortalRoute: ApiSettingsPortalRoute,
+  ApiSettingsPortalLogoRoute: ApiSettingsPortalLogoRoute,
   ApiSettingsSlaRoute: ApiSettingsSlaRoute,
   ApiSettingsTestNotifyRoute: ApiSettingsTestNotifyRoute,
 }

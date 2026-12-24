@@ -16,6 +16,7 @@ import {
   updateQueue,
   updateSlaPolicies,
 } from '#/lib/repo/settings'
+import { savePortalLogoFile } from '#/lib/uploads'
 import type {
   PortalSettings,
   QueueAssignMode,
@@ -84,6 +85,32 @@ export async function handleUpdatePortalSettings(
 
   const portalSettings = updatePortalSettings(body)
   return Response.json({ portalSettings })
+}
+
+export async function handleUploadPortalLogo(
+  request: Request,
+): Promise<Response> {
+  const user = await requireAgent(request)
+  if (user instanceof Response) return user
+
+  let formData: FormData
+  try {
+    formData = await request.formData()
+  } catch {
+    return badRequest('请使用 multipart/form-data 上传图标')
+  }
+
+  const file = formData.get('file')
+  if (!(file instanceof File)) {
+    return badRequest('未找到上传文件字段 file')
+  }
+
+  try {
+    const saved = await savePortalLogoFile(file)
+    return Response.json({ logoUrl: saved.url, file: saved }, { status: 201 })
+  } catch (e) {
+    return badRequest((e as Error).message)
+  }
 }
 
 export async function handleCreateQueue(request: Request): Promise<Response> {

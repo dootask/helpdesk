@@ -132,6 +132,7 @@ export interface PortalSettings {
   title: string
   subtitle: string
   defaultQueueId: string
+  logoUrl: string
 }
 
 export interface TicketSlaStatus {

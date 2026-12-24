@@ -135,6 +135,30 @@ export async function saveUploadedFile(params: {
   }
 }
 
+/**
+ * 保存门户自定义 Logo：严格仅允许 png/jpg/jpeg/webp/gif（严禁 .svg 防 XSS），单文件 <= 2MB。
+ */
+export async function savePortalLogoFile(file: File): Promise<UploadedFileRef> {
+  const originalName = path.basename(file.name || 'logo.png').slice(0, 200)
+  const ext = extractExt(originalName)
+  const mimeType = (file.type || '').toLowerCase()
+
+  if (ext === 'svg' || mimeType.includes('svg')) {
+    throw new Error('不支持上传 SVG 图标，请使用 PNG / JPG / WebP / GIF 图片')
+  }
+  if (!IMAGE_EXTENSIONS.has(ext) && !IMAGE_MIMES.has(mimeType)) {
+    throw new Error('仅支持 PNG / JPG / JPEG / WebP / GIF 格式图片')
+  }
+  if (file.size <= 0) {
+    throw new Error('图标文件不能为空')
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    throw new Error('门户图标大小不能超过 2MB')
+  }
+
+  return saveUploadedFile({ file, maxSizeMb: 2 })
+}
+
 export function getUploadedFileRecord(id: string): StoredFileRow | null {
   if (!/^upl_[a-f0-9]{20}$/.test(id)) return null
   const db = getDb()

@@ -1,21 +1,25 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
-import { Check, Copy, ExternalLink, X } from 'lucide-react'
+import { Check, Code2, Copy, ExternalLink, X } from 'lucide-react'
 import { savePortalSettingsApi } from '#/lib/api'
 import { useBackLayer } from '#/lib/back-intercept'
 import { copyToClipboard, showToast } from '#/lib/dootask'
+import { buildPortalIframeCode } from '#/lib/embed'
 import { useLocale } from '#/lib/i18n'
-import type { PortalSettings } from '#/lib/types'
+import { SelectBox } from '#/components/TicketBadges'
+import type { PortalSettings, QueueItem } from '#/lib/types'
 
 export function PortalShareModal({
   open,
   portalSettings,
+  queues,
   isAgent,
   onClose,
   onUpdated,
 }: {
   open: boolean
   portalSettings: PortalSettings
+  queues: Array<QueueItem>
   isAgent: boolean
   onClose: () => void
   onUpdated: (next: PortalSettings) => void
@@ -23,14 +27,27 @@ export function PortalShareModal({
   const { t } = useLocale()
   const [qrUrl, setQrUrl] = useState('')
   const [copied, setCopied] = useState(false)
+  const [copiedIframe, setCopiedIframe] = useState(false)
   const [toggling, setToggling] = useState(false)
+
+  // iframe generator options
+  const [hideHeader, setHideHeader] = useState(false)
+  const [embedTheme, setEmbedTheme] = useState<'auto' | 'light' | 'dark'>('auto')
+  const [embedQueue, setEmbedQueue] = useState<string>('default')
 
   useBackLayer(open, onClose)
 
-  const portalUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/apps/helpdesk/portal`
-      : '/apps/helpdesk/portal'
+  const origin =
+    typeof window !== 'undefined' ? window.location.origin : ''
+  const portalUrl = origin
+    ? `${origin}/apps/helpdesk/portal`
+    : '/apps/helpdesk/portal'
+
+  const iframeCode = buildPortalIframeCode(origin, {
+    hideHeader,
+    theme: embedTheme,
+    queue: embedQueue,
+  })
 
   useEffect(() => {
     if (!open) return
@@ -47,6 +64,15 @@ export function PortalShareModal({
       setCopied(true)
       await showToast('success', t('copied'))
       setTimeout(() => setCopied(false), 1800)
+    }
+  }
+
+  const handleCopyIframe = async () => {
+    const ok = await copyToClipboard(iframeCode)
+    if (ok) {
+      setCopiedIframe(true)
+      await showToast('success', '已复制 iframe 嵌入代码')
+      setTimeout(() => setCopiedIframe(false), 1800)
     }
   }
 
@@ -79,9 +105,9 @@ export function PortalShareModal({
         aria-modal="true"
         data-state="open"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md overflow-hidden rounded-2xl bg-[var(--block)] shadow-[var(--overlay-shadow)] max-h-[calc(100dvh-2rem-var(--overlay-top)-var(--safe-area-bottom))]"
+        className="flex w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-[var(--block)] shadow-[var(--overlay-shadow)] max-h-[calc(100dvh-2rem-var(--overlay-top)-var(--safe-area-bottom))]"
       >
-        <div className="flex items-center gap-2 px-5 py-4 border-b border-[var(--separator)]">
+        <div className="flex items-center gap-2 px-5 py-4 border-b border-[var(--separator)] shrink-0">
           <button
             type="button"
             onClick={onClose}
@@ -94,7 +120,7 @@ export function PortalShareModal({
           </h2>
         </div>
 
-        <div className="space-y-4 overflow-y-auto px-5 py-4">
+        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
           {isAgent && (
             <div className="flex items-center justify-between rounded-xl bg-[var(--block-2)] px-3.5 py-3">
               <span className="text-sm font-medium text-[var(--text)]">
@@ -142,11 +168,93 @@ export function PortalShareModal({
               <img
                 src={qrUrl}
                 alt="Portal QR"
-                className="h-40 w-40 rounded-lg bg-white p-2"
+                className="h-36 w-36 rounded-lg bg-white p-2"
               />
               <p className="text-xs text-[var(--text-2)]">{t('qrHint')}</p>
             </div>
           )}
+
+          {/* Embed Website (iframe) Section */}
+          <div className="rounded-xl bg-[var(--block-2)] p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text)]">
+                <Code2 className="h-4 w-4 text-[var(--primary-text)]" />
+                <span>嵌入网站（iframe）</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCopyIframe()}
+                className="inline-flex h-7 items-center gap-1 rounded-lg bg-[var(--primary-soft)] px-2.5 text-xs font-medium text-[var(--primary-text)] hover:bg-[var(--primary-soft-hover)]"
+              >
+                {copiedIframe ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                <span>复制嵌入代码</span>
+              </button>
+            </div>
+
+            <label className="flex items-start gap-2 cursor-pointer text-xs text-[var(--text)]">
+              <span className="inline-flex h-5 items-center shrink-0">
+                <input
+                  type="checkbox"
+                  checked={hideHeader}
+                  onChange={(e) => setHideHeader(e.target.checked)}
+                  className="h-4 w-4 accent-[var(--brand)] rounded"
+                />
+              </span>
+              <span className="leading-5">
+                隐藏门户头部（<code className="font-mono text-[11px]">hideHeader=1</code>）
+              </span>
+            </label>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="space-y-1">
+                <span className="block text-[11px] text-[var(--text-3)]">
+                  外观主题
+                </span>
+                <SelectBox
+                  value={embedTheme}
+                  onValueChange={(v) =>
+                    setEmbedTheme(v as 'auto' | 'light' | 'dark')
+                  }
+                  className="w-full"
+                  options={[
+                    { value: 'auto', label: '跟随页面' },
+                    { value: 'light', label: '浅色 (light)' },
+                    { value: 'dark', label: '深色 (dark)' },
+                  ]}
+                />
+              </div>
+              <div className="space-y-1">
+                <span className="block text-[11px] text-[var(--text-3)]">
+                  预选分类队列
+                </span>
+                <SelectBox
+                  value={embedQueue}
+                  onValueChange={setEmbedQueue}
+                  className="w-full"
+                  options={[
+                    { value: 'default', label: '使用门户默认' },
+                    ...queues.map((q) => ({
+                      value: q.id,
+                      label: q.name,
+                      dotColor: q.color,
+                    })),
+                  ]}
+                />
+              </div>
+            </div>
+
+            <pre className="overflow-x-auto rounded-lg bg-[var(--block)] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--text-2)] select-all whitespace-pre-wrap break-all">
+              {iframeCode}
+            </pre>
+
+            <p className="text-[11px] leading-relaxed text-[var(--text-3)]">
+              高度自适应：父页面可监听 <code className="font-mono">window.addEventListener(&apos;message&apos;, e =&gt; ...)</code>，当 <code className="font-mono">e.data.type === &apos;dootask:helpdesk:resize&apos;</code> 时同步设置 <code className="font-mono">iframe.style.height = e.data.height + &apos;px&apos;</code>。
+            </p>
+          </div>
 
           <div className="flex justify-end">
             <a

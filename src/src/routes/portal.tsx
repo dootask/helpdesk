@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import {
   CheckCircle2,
   ChevronDown,
@@ -20,8 +20,20 @@ import {
   uploadAttachment,
   type PortalFaqSuggestion,
 } from '#/lib/api'
-import { copyToClipboard, scrollToFieldError, showToast } from '#/lib/dootask'
-import { useLocale } from '#/lib/i18n'
+import {
+  applyDocumentTheme,
+  copyToClipboard,
+  scrollToFieldError,
+  showToast,
+} from '#/lib/dootask'
+import {
+  applyCustomFavicon,
+  buildEmbedSearch,
+  parseEmbedParams,
+  postParentMessage,
+  type EmbedParams,
+} from '#/lib/embed'
+import { setAppLocale, useLocale } from '#/lib/i18n'
 import {
   AttachmentList,
   SelectBox,
@@ -42,7 +54,17 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function PublicPortalPage() {
   const { t } = useLocale()
-  const navigate = useNavigate()
+
+  const [embedParams, setEmbedParams] = useState<EmbedParams>({
+    embed: false,
+    hideHeader: false,
+    theme: null,
+    lang: null,
+    queue: null,
+    tab: null,
+  })
+  const [logoBroken, setLogoBroken] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
 
   const [loading, setLoading] = useState(true)
   const [portal, setPortal] = useState<PortalSettings | null>(null)
@@ -83,15 +105,55 @@ function PublicPortalPage() {
   const emailRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
+    const parsed = parseEmbedParams(window.location.search)
+    setEmbedParams(parsed)
+    if (parsed.theme) applyDocumentTheme(parsed.theme)
+    if (parsed.lang) setAppLocale(parsed.lang)
+    if (parsed.tab) setTab(parsed.tab)
+
     fetchPortalInfo()
       .then((res) => {
         setPortal(res.portal)
         setQueues(res.queues)
-        setQueueId(res.portal.defaultQueueId || res.queues[0]?.id || 'q_tech')
+        const preselectedQueue =
+          parsed.queue && res.queues.some((q) => q.id === parsed.queue)
+            ? parsed.queue
+            : res.portal.defaultQueueId || res.queues[0]?.id || 'q_tech'
+        setQueueId(preselectedQueue)
+        if (res.portal.title) {
+          document.title = res.portal.title
+        }
+        if (res.portal.logoUrl) {
+          applyCustomFavicon(res.portal.logoUrl)
+        }
       })
       .catch((err) => void showToast('error', (err as Error).message))
       .finally(() => setLoading(false))
   }, [])
+
+  // iframe ResizeObserver (50ms debounce)
+  useEffect(() => {
+    if (!embedParams.embed) return
+    const el = containerRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    let timer: number | null = null
+    const emit = () => {
+      const height = Math.ceil(el.getBoundingClientRect().height)
+      if (height > 0) {
+        postParentMessage({ type: 'dootask:helpdesk:resize', height })
+      }
+    }
+    const ro = new ResizeObserver(() => {
+      if (timer !== null) window.clearTimeout(timer)
+      timer = window.setTimeout(emit, 50)
+    })
+    ro.observe(el)
+    emit()
+    return () => {
+      ro.disconnect()
+      if (timer !== null) window.clearTimeout(timer)
+    }
+  }, [embedParams.embed, loading, tab, receipt, faqSuggestions.length])
 
   useEffect(() => {
     const q = title.trim()
@@ -127,6 +189,13 @@ function PublicPortalPage() {
       setTitle('')
       setDescription('')
       setAttachments([])
+      if (embedParams.embed) {
+        postParentMessage({
+          type: 'dootask:helpdesk:faq_deflected',
+          faqId: faq.id,
+          title: faq.title,
+        })
+      }
     } catch (err) {
       await showToast('error', (err as Error).message)
     } finally {
@@ -190,7 +259,17 @@ function PublicPortalPage() {
         requesterEmail: requesterEmail.trim(),
         attachments,
       })
-      setReceipt(res)
+      const forwardQs = buildEmbedSearch(embedParams)
+      const fullTrackUrl = `${res.trackUrl}${forwardQs}`
+      setReceipt({ ...res, trackUrl: fullTrackUrl })
+      if (embedParams.embed) {
+        postParentMessage({
+          type: 'dootask:helpdesk:submitted',
+          ticketNo: res.ticketNo,
+          trackToken: res.trackToken,
+          trackUrl: fullTrackUrl,
+        })
+      }
     } catch (err) {
       await showToast('error', (err as Error).message)
     } finally {
@@ -210,10 +289,8 @@ function PublicPortalPage() {
         ticketNo: lookupNo.trim() || undefined,
         trackToken: lookupToken.trim(),
       })
-      await navigate({
-        to: '/track/$token',
-        params: { token: res.ticket.trackToken },
-      })
+      const forwardQs = buildEmbedSearch(embedParams)
+      window.location.href = `/apps/helpdesk/track/${encodeURIComponent(res.ticket.trackToken)}${forwardQs}`
     } catch (err) {
       await showToast('error', (err as Error).message)
     } finally {
@@ -223,27 +300,55 @@ function PublicPortalPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[var(--canvas)]">
+      <div
+        className={`flex items-center justify-center ${
+          embedParams.embed ? 'py-16 bg-transparent' : 'min-h-dvh bg-[var(--canvas)]'
+        }`}
+      >
         <Loader2 className="h-6 w-6 animate-spin text-[var(--brand)]" />
       </div>
     )
   }
 
+  const hideHeader = embedParams.embed && embedParams.hideHeader
+
   return (
-    <div className="min-h-dvh bg-[var(--canvas)] px-4 py-8 md:py-12">
-      <div className="mx-auto w-full max-w-2xl space-y-5">
+    <div
+      ref={containerRef}
+      className={
+        embedParams.embed
+          ? 'bg-transparent p-2 sm:p-3'
+          : 'min-h-dvh bg-[var(--canvas)] px-4 py-8 md:py-12'
+      }
+    >
+      <div
+        className={`mx-auto w-full max-w-2xl ${embedParams.embed ? 'space-y-3.5' : 'space-y-5'}`}
+      >
         {/* Header */}
-        <div className="flex flex-col items-center text-center space-y-2">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--brand)] text-white shadow-sm">
-            <Headset className="h-6 w-6" />
+        {!hideHeader && (
+          <div className="flex flex-col items-center text-center space-y-2">
+            {portal?.logoUrl && !logoBroken ? (
+              <img
+                src={portal.logoUrl}
+                alt={portal.title || 'Logo'}
+                onError={() => setLogoBroken(true)}
+                className="h-12 w-12 rounded-xl object-cover bg-[var(--block)] shadow-sm"
+              />
+            ) : (
+              <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--brand)] text-white shadow-sm">
+                <Headset className="h-6 w-6" />
+              </div>
+            )}
+            <h1 className="text-xl font-bold text-[var(--text)]">
+              {portal?.title || t('appTitle')}
+            </h1>
+            {portal?.subtitle && (
+              <p className="max-w-lg text-sm text-[var(--text-2)]">
+                {portal.subtitle}
+              </p>
+            )}
           </div>
-          <h1 className="text-xl font-bold text-[var(--text)]">
-            {portal?.title || t('appTitle')}
-          </h1>
-          <p className="max-w-lg text-sm text-[var(--text-2)]">
-            {portal?.subtitle}
-          </p>
-        </div>
+        )}
 
         {/* Mode Switcher */}
         <div className="flex justify-center">

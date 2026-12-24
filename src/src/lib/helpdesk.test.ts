@@ -8,6 +8,12 @@ import {
   setTokenVerifierForTesting,
 } from '#/lib/dootask-server'
 import {
+  buildEmbedSearch,
+  buildPortalIframeCode,
+  buildPortalIframeUrl,
+  parseEmbedParams,
+} from '#/lib/embed'
+import {
   handleCreateFaq,
   handlePortalFaqHelpful,
   handlePortalFaqSuggest,
@@ -20,7 +26,11 @@ import {
   handlePublicReply,
   handlePublicUpload,
 } from '#/lib/handlers/portal'
-import { handleTestBotNotify } from '#/lib/handlers/settings'
+import {
+  handleTestBotNotify,
+  handleUpdatePortalSettings,
+  handleUploadPortalLogo,
+} from '#/lib/handlers/settings'
 import {
   handleGetTicketTasks,
   handleLinkTicketTask,
@@ -947,5 +957,99 @@ describe('v0.3.0 Duplicate Ticket Merge & Portal FAQ Deflection', () => {
     expect(useRes.status).toBe(200)
     const useJson = (await useRes.json()) as { faq: { usageCount: number } }
     expect(useJson.faq.usageCount).toBe(4) // seeded 3 + 1
+  })
+
+  it('persists and clears PortalSettings logoUrl, rejects SVG logos, and builds/forwards iframe embed params', async () => {
+    // 1. Reject SVG logo upload
+    const svgFd = new FormData()
+    svgFd.append(
+      'file',
+      new File(['<svg onload="alert(1)"></svg>'], 'brand.svg', {
+        type: 'image/svg+xml',
+      }),
+    )
+    const svgRes = await handleUploadPortalLogo(
+      new Request('http://localhost/apps/helpdesk/api/settings/portal-logo', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer agent-token' },
+        body: svgFd,
+      }),
+    )
+    expect(svgRes.status).toBe(400)
+
+    // 2. Save custom title, subtitle, and logoUrl, then clear logoUrl to ""
+    const saveRes = await handleUpdatePortalSettings(
+      new Request('http://localhost/apps/helpdesk/api/settings/portal', {
+        method: 'PUT',
+        headers: {
+          Authorization: 'Bearer agent-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          title: '星辰科技客户支持',
+          subtitle: '7×24 小时快速响应',
+          logoUrl: '/apps/helpdesk/api/uploads/upl_0123456789abcdef0123',
+        }),
+      }),
+    )
+    expect(saveRes.status).toBe(200)
+    const saved = (await saveRes.json()) as {
+      portalSettings: { title: string; subtitle: string; logoUrl: string }
+    }
+    expect(saved.portalSettings.title).toBe('星辰科技客户支持')
+    expect(saved.portalSettings.logoUrl).toBe(
+      '/apps/helpdesk/api/uploads/upl_0123456789abcdef0123',
+    )
+
+    const clearRes = await handleUpdatePortalSettings(
+      new Request('http://localhost/apps/helpdesk/api/settings/portal', {
+        method: 'PUT',
+        headers: {
+          Authorization: 'Bearer agent-token',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ logoUrl: '' }),
+      }),
+    )
+    expect(clearRes.status).toBe(200)
+    const cleared = (await clearRes.json()) as {
+      portalSettings: { logoUrl: string; title: string }
+    }
+    expect(cleared.portalSettings.logoUrl).toBe('')
+    expect(cleared.portalSettings.title).toBe('星辰科技客户支持')
+
+    // 3. Embed URL parsing, forwarding & iframe code generation
+    const parsed = parseEmbedParams(
+      '?embed=1&hideHeader=1&theme=dark&lang=en&queue=q_tech&tab=track',
+    )
+    expect(parsed).toEqual({
+      embed: true,
+      hideHeader: true,
+      theme: 'dark',
+      lang: 'en',
+      queue: 'q_tech',
+      tab: 'track',
+    })
+    expect(buildEmbedSearch(parsed)).toBe(
+      '?embed=1&hideHeader=1&theme=dark&lang=en&queue=q_tech',
+    )
+    expect(
+      buildPortalIframeUrl('https://work.example.com', {
+        hideHeader: true,
+        theme: 'light',
+        queue: 'q_billing',
+      }),
+    ).toBe(
+      'https://work.example.com/apps/helpdesk/portal?embed=1&hideHeader=1&theme=light&queue=q_billing',
+    )
+    const code = buildPortalIframeCode('https://work.example.com', {
+      hideHeader: false,
+      theme: 'auto',
+      queue: 'default',
+    })
+    expect(code).toContain(
+      'src="https://work.example.com/apps/helpdesk/portal?embed=1"',
+    )
+    expect(code).toContain('width="100%" height="680"')
   })
 })

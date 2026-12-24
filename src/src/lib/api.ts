@@ -246,6 +246,14 @@ export function savePortalSettingsApi(
   return apiFetch('/settings/portal', { method: 'PUT', body: patch })
 }
 
+export function uploadPortalLogoApi(
+  file: File,
+): Promise<{ logoUrl: string; file: UploadedFileRef }> {
+  const fd = new FormData()
+  fd.append('file', file)
+  return apiFetch('/settings/portal-logo', { method: 'POST', formData: fd })
+}
+
 export function createQueueApi(body: {
   name: string
   description: string

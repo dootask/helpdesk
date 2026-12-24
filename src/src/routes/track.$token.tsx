@@ -1,14 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft, Headset, Loader2, Send, Star } from 'lucide-react'
 import {
+  fetchPortalInfo,
   fetchPublicTicket,
   postPublicCsat,
   postPublicReply,
   uploadAttachment,
 } from '#/lib/api'
-import { showToast } from '#/lib/dootask'
-import { useLocale } from '#/lib/i18n'
+import { applyDocumentTheme, showToast } from '#/lib/dootask'
+import {
+  applyCustomFavicon,
+  buildEmbedSearch,
+  parseEmbedParams,
+  postParentMessage,
+  type EmbedParams,
+} from '#/lib/embed'
+import { setAppLocale, useLocale } from '#/lib/i18n'
 import {
   AttachmentList,
   PriorityBadge,
@@ -16,7 +24,11 @@ import {
   StatusBadge,
   UploadButton,
 } from '#/components/TicketBadges'
-import type { PublicTicketView, UploadedFileRef } from '#/lib/types'
+import type {
+  PortalSettings,
+  PublicTicketView,
+  UploadedFileRef,
+} from '#/lib/types'
 
 export const Route = createFileRoute('/track/$token')({
   component: PublicTrackPage,
@@ -34,6 +46,18 @@ function PublicTrackPage() {
   const { token } = Route.useParams()
   const { t } = useLocale()
 
+  const [embedParams, setEmbedParams] = useState<EmbedParams>({
+    embed: false,
+    hideHeader: false,
+    theme: null,
+    lang: null,
+    queue: null,
+    tab: null,
+  })
+  const [portal, setPortal] = useState<PortalSettings | null>(null)
+  const [logoBroken, setLogoBroken] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+
   const [ticket, setTicket] = useState<PublicTicketView | null>(null)
   const [loading, setLoading] = useState(true)
   const [notFoundErr, setNotFoundErr] = useState(false)
@@ -48,13 +72,56 @@ function PublicTrackPage() {
   const [csatSaving, setCsatSaving] = useState(false)
 
   useEffect(() => {
+    const parsed = parseEmbedParams(window.location.search)
+    setEmbedParams(parsed)
+    if (parsed.theme) applyDocumentTheme(parsed.theme)
+    if (parsed.lang) setAppLocale(parsed.lang)
+
     setLoading(true)
     setNotFoundErr(false)
-    fetchPublicTicket(token)
-      .then((res) => setTicket(res.ticket))
+    Promise.all([
+      fetchPublicTicket(token),
+      fetchPortalInfo().catch(() => null),
+    ])
+      .then(([ticketRes, portalRes]) => {
+        setTicket(ticketRes.ticket)
+        if (portalRes?.portal) {
+          setPortal(portalRes.portal)
+          document.title = `${ticketRes.ticket.ticketNo} - ${portalRes.portal.title}`
+          if (portalRes.portal.logoUrl) {
+            applyCustomFavicon(portalRes.portal.logoUrl)
+          }
+        } else {
+          document.title = `${ticketRes.ticket.ticketNo} - Helpdesk`
+        }
+      })
       .catch(() => setNotFoundErr(true))
       .finally(() => setLoading(false))
   }, [token])
+
+  // iframe ResizeObserver (50ms debounce)
+  useEffect(() => {
+    if (!embedParams.embed) return
+    const el = containerRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    let timer: number | null = null
+    const emit = () => {
+      const height = Math.ceil(el.getBoundingClientRect().height)
+      if (height > 0) {
+        postParentMessage({ type: 'dootask:helpdesk:resize', height })
+      }
+    }
+    const ro = new ResizeObserver(() => {
+      if (timer !== null) window.clearTimeout(timer)
+      timer = window.setTimeout(emit, 50)
+    })
+    ro.observe(el)
+    emit()
+    return () => {
+      ro.disconnect()
+      if (timer !== null) window.clearTimeout(timer)
+    }
+  }, [embedParams.embed, loading, ticket?.comments.length])
 
   const handleUpload = async (files: FileList) => {
     setUploading(true)
@@ -108,9 +175,15 @@ function PublicTrackPage() {
     }
   }
 
+  const portalHref = `/apps/helpdesk/portal${buildEmbedSearch(embedParams)}`
+
   if (loading) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[var(--canvas)]">
+      <div
+        className={`flex items-center justify-center ${
+          embedParams.embed ? 'py-16 bg-transparent' : 'min-h-dvh bg-[var(--canvas)]'
+        }`}
+      >
         <Loader2 className="h-6 w-6 animate-spin text-[var(--brand)]" />
       </div>
     )
@@ -118,11 +191,16 @@ function PublicTrackPage() {
 
   if (notFoundErr || !ticket) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center bg-[var(--canvas)] px-4 text-center space-y-4">
+      <div
+        ref={containerRef}
+        className={`flex flex-col items-center justify-center px-4 text-center space-y-4 ${
+          embedParams.embed ? 'py-12 bg-transparent' : 'min-h-dvh bg-[var(--canvas)]'
+        }`}
+      >
         <Headset className="h-10 w-10 text-[var(--text-3)]" />
         <p className="text-sm text-[var(--text-2)]">{t('trackNotFound')}</p>
         <a
-          href="/apps/helpdesk/portal"
+          href={portalHref}
           className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--brand)] px-4 text-sm font-medium text-white"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -132,21 +210,41 @@ function PublicTrackPage() {
     )
   }
 
+  const hideHeader = embedParams.embed && embedParams.hideHeader
+
   return (
-    <div className="min-h-dvh bg-[var(--canvas)] px-4 py-6 md:py-10">
+    <div
+      ref={containerRef}
+      className={
+        embedParams.embed
+          ? 'bg-transparent p-2 sm:p-3'
+          : 'min-h-dvh bg-[var(--canvas)] px-4 py-6 md:py-10'
+      }
+    >
       <div className="mx-auto w-full max-w-2xl space-y-4">
-        <div className="flex items-center justify-between">
-          <a
-            href="/apps/helpdesk/portal"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-2)] hover:text-[var(--text)]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            返回自助门户
-          </a>
-          <span className="font-mono text-xs font-semibold text-[var(--text-2)]">
-            {ticket.ticketNo}
-          </span>
-        </div>
+        {!hideHeader && (
+          <div className="flex items-center justify-between gap-2">
+            <a
+              href={portalHref}
+              className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-2)] hover:text-[var(--text)]"
+            >
+              {portal?.logoUrl && !logoBroken ? (
+                <img
+                  src={portal.logoUrl}
+                  alt={portal.title || 'Logo'}
+                  onError={() => setLogoBroken(true)}
+                  className="h-6 w-6 rounded-md object-cover shrink-0"
+                />
+              ) : (
+                <ArrowLeft className="h-3.5 w-3.5" />
+              )}
+              <span>{portal?.title || '返回自助门户'}</span>
+            </a>
+            <span className="font-mono text-xs font-semibold text-[var(--text-2)]">
+              {ticket.ticketNo}
+            </span>
+          </div>
+        )}
 
         {/* Summary Card */}
         <div className="rounded-2xl bg-[var(--block)] p-5 space-y-3">

@@ -83,6 +83,7 @@ export function getPortalSettings(): PortalSettings {
     title: '自助服务与工单提交门户',
     subtitle: '无需登录即可提交支持请求，并通过专属查询码实时跟踪处理进展。',
     defaultQueueId: 'q_tech',
+    logoUrl: '',
   }
   if (!row) return defaults
   try {
@@ -92,6 +93,7 @@ export function getPortalSettings(): PortalSettings {
       title: parsed.title?.trim() || defaults.title,
       subtitle: parsed.subtitle?.trim() || defaults.subtitle,
       defaultQueueId: parsed.defaultQueueId || defaults.defaultQueueId,
+      logoUrl: typeof parsed.logoUrl === 'string' ? parsed.logoUrl.trim() : '',
     }
   } catch {
     return defaults
@@ -105,6 +107,8 @@ export function updatePortalSettings(patch: Partial<PortalSettings>): PortalSett
     title: typeof patch.title === 'string' && patch.title.trim() ? patch.title.trim() : current.title,
     subtitle: typeof patch.subtitle === 'string' ? patch.subtitle.trim() : current.subtitle,
     defaultQueueId: patch.defaultQueueId || current.defaultQueueId,
+    logoUrl:
+      typeof patch.logoUrl === 'string' ? patch.logoUrl.trim() : current.logoUrl,
   }
   const db = getDb()
   db.prepare(

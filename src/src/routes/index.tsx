@@ -76,6 +76,7 @@ function HelpdeskHomePage() {
     title: '',
     subtitle: '',
     defaultQueueId: 'q_tech',
+    logoUrl: '',
   })
   const [botReady, setBotReady] = useState(false)
 
@@ -762,6 +763,7 @@ function HelpdeskHomePage() {
       <PortalShareModal
         open={portalModalOpen}
         portalSettings={portalSettings}
+        queues={queues}
         isAgent={isAgent}
         onClose={() => setPortalModalOpen(false)}
         onUpdated={setPortalSettings}

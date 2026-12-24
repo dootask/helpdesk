@@ -3,11 +3,14 @@ import {
   Bell,
   BookOpen,
   CheckCircle2,
+  Headset,
   Loader2,
   Pencil,
   Plus,
+  RotateCcw,
   Settings2,
   Trash2,
+  Upload,
   UserPlus,
   Users,
   X,
@@ -25,6 +28,7 @@ import {
   sendTestBotNotifyApi,
   updateFaqApi,
   updateQueueApi,
+  uploadPortalLogoApi,
 } from '#/lib/api'
 import { useBackLayer } from '#/lib/back-intercept'
 import { confirmAction, pickDooTaskUsers, showToast } from '#/lib/dootask'
@@ -86,6 +90,59 @@ export function SettingsView({
 
   const [testingBot, setTestingBot] = useState(false)
   const [localBotReady, setLocalBotReady] = useState(botReady)
+
+  // Portal branding form state
+  const [portalTitle, setPortalTitle] = useState(portalSettings.title)
+  const [portalSubtitle, setPortalSubtitle] = useState(portalSettings.subtitle)
+  const [portalDefaultQueue, setPortalDefaultQueue] = useState(
+    portalSettings.defaultQueueId || queues[0]?.id || 'q_tech',
+  )
+  const [portalLogoUrl, setPortalLogoUrl] = useState(portalSettings.logoUrl || '')
+  const [portalLogoBroken, setPortalLogoBroken] = useState(false)
+  const [uploadingLogo, setUploadingLogo] = useState(false)
+  const [savingPortal, setSavingPortal] = useState(false)
+
+  useEffect(() => {
+    setPortalTitle(portalSettings.title)
+    setPortalSubtitle(portalSettings.subtitle)
+    setPortalDefaultQueue(
+      portalSettings.defaultQueueId || queues[0]?.id || 'q_tech',
+    )
+    setPortalLogoUrl(portalSettings.logoUrl || '')
+    setPortalLogoBroken(false)
+  }, [portalSettings, queues])
+
+  const handleUploadPortalLogo = async (file: File) => {
+    setUploadingLogo(true)
+    try {
+      const res = await uploadPortalLogoApi(file)
+      setPortalLogoUrl(res.logoUrl)
+      setPortalLogoBroken(false)
+      await showToast('success', '图标已上传，点击「保存门户设置」生效')
+    } catch (err) {
+      await showToast('error', (err as Error).message)
+    } finally {
+      setUploadingLogo(false)
+    }
+  }
+
+  const handleSavePortalBranding = async () => {
+    setSavingPortal(true)
+    try {
+      const res = await savePortalSettingsApi({
+        title: portalTitle.trim() || '自助服务与工单提交门户',
+        subtitle: portalSubtitle.trim(),
+        defaultQueueId: portalDefaultQueue,
+        logoUrl: portalLogoUrl.trim(),
+      })
+      onPortalChange(res.portalSettings)
+      await showToast('success', t('saved'))
+    } catch (err) {
+      await showToast('error', (err as Error).message)
+    } finally {
+      setSavingPortal(false)
+    }
+  }
 
   // FAQ modal state
   const [faqModalOpen, setFaqModalOpen] = useState(false)
@@ -413,11 +470,23 @@ export function SettingsView({
       {/* Portal & Bot */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-2xl bg-[var(--block)] p-4 space-y-3">
-          <h3 className="text-sm font-semibold text-[var(--text)]">
-            {t('settingsPortalTitle')}
-          </h3>
-          <div className="flex items-center justify-between rounded-xl bg-[var(--block-2)] px-3.5 py-3">
-            <span className="text-sm text-[var(--text)]">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-[var(--text)]">
+              {t('settingsPortalTitle')}
+            </h3>
+            <button
+              type="button"
+              disabled={savingPortal}
+              onClick={() => void handleSavePortalBranding()}
+              className="inline-flex h-8 min-w-[92px] items-center justify-center gap-1.5 rounded-lg bg-[var(--brand)] px-3 text-xs font-medium text-white hd-hover-primary disabled:opacity-50"
+            >
+              {savingPortal && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>保存门户设置</span>
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between rounded-xl bg-[var(--block-2)] px-3.5 py-2.5">
+            <span className="text-xs font-medium text-[var(--text)]">
               {t('settingsPortalEnabled')}
             </span>
             <button
@@ -434,6 +503,109 @@ export function SettingsView({
               }}
               className="hd-switch"
             />
+          </div>
+
+          {/* Brand Logo Preview & Upload */}
+          <div className="flex flex-wrap items-center gap-3 rounded-xl bg-[var(--block-2)] p-3">
+            {portalLogoUrl && !portalLogoBroken ? (
+              <img
+                src={portalLogoUrl}
+                alt="Portal Logo"
+                onError={() => setPortalLogoBroken(true)}
+                className="h-11 w-11 rounded-xl object-cover bg-[var(--block)] shrink-0"
+              />
+            ) : (
+              <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--brand)] text-white shrink-0">
+                <Headset className="h-5 w-5" />
+              </div>
+            )}
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="text-xs font-medium text-[var(--text)]">
+                门户品牌图标（Logo）
+              </div>
+              <div className="text-[11px] text-[var(--text-3)]">
+                支持 PNG / JPG / WebP / GIF，大小 ≤ 2MB
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <label className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-[var(--fill-button)] px-2.5 text-xs font-medium text-[var(--text)] hd-hover-fill">
+                {uploadingLogo ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Upload className="h-3.5 w-3.5" />
+                )}
+                <span>上传图标</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  disabled={uploadingLogo}
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) {
+                      void handleUploadPortalLogo(f)
+                      e.target.value = ''
+                    }
+                  }}
+                />
+              </label>
+              {portalLogoUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPortalLogoUrl('')
+                    setPortalLogoBroken(false)
+                  }}
+                  title="恢复默认图标"
+                  className="inline-flex h-7 items-center gap-1 rounded-lg bg-[var(--fill)] px-2 text-xs text-[var(--text-2)] hd-hover-fill"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>恢复默认图标</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <div>
+              <label className="mb-1 block text-[11px] text-[var(--text-3)]">
+                门户标题
+              </label>
+              <input
+                type="text"
+                value={portalTitle}
+                onChange={(e) => setPortalTitle(e.target.value)}
+                placeholder="自助服务与工单提交门户"
+                className="hd-input"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-[var(--text-3)]">
+                门户副标题
+              </label>
+              <input
+                type="text"
+                value={portalSubtitle}
+                onChange={(e) => setPortalSubtitle(e.target.value)}
+                placeholder="无需登录即可提交支持请求，并通过专属查询码实时跟踪处理进展。"
+                className="hd-input"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-[var(--text-3)]">
+                默认分类队列
+              </label>
+              <SelectBox
+                value={portalDefaultQueue}
+                onValueChange={setPortalDefaultQueue}
+                className="w-full"
+                options={queues.map((q) => ({
+                  value: q.id,
+                  label: q.name,
+                  dotColor: q.color,
+                }))}
+              />
+            </div>
           </div>
         </div>
 
