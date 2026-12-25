@@ -978,7 +978,7 @@ export function SettingsView({
       {/* FAQ Create / Edit Modal */}
       {faqModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--mask)] px-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--mask)] backdrop-blur-[2px] hd-overlay-enter px-4"
           style={{
             paddingTop: 'calc(1rem + var(--overlay-top))',
             paddingBottom: 'calc(1rem + var(--safe-area-bottom))',
@@ -990,7 +990,7 @@ export function SettingsView({
             aria-modal="true"
             data-state="open"
             onClick={(e) => e.stopPropagation()}
-            className="flex w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-[var(--block)] shadow-[var(--overlay-shadow)] max-h-[calc(100dvh-2rem-var(--overlay-top)-var(--safe-area-bottom))]"
+            className="flex w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-[var(--block)] shadow-[var(--overlay-shadow)] hd-modal-enter max-h-[calc(100dvh-2rem-var(--overlay-top)-var(--safe-area-bottom))]"
           >
             <div className="flex items-center gap-2 px-5 py-4 border-b border-[var(--separator)]">
               <button

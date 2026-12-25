@@ -203,67 +203,67 @@ function HelpdeskHomePage() {
       : [{ key: 'submitted', label: t('viewSubmitted'), count: counts.submitted }]
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-[var(--canvas)]">
-      {/* Top Header aligned with DooTask capsule */}
-      <header className="hd-app-header bg-[var(--block)] border-b border-[var(--separator)]">
+    <div className="flex h-dvh flex-col overflow-hidden bg-transparent text-[var(--text)]">
+      {/* Immersive Transparent Top Bar aligned with DooTask capsule */}
+      <header className="hd-app-header bg-transparent">
         <div className="flex items-center gap-2 min-w-0">
           <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--brand)] text-white shrink-0">
             <Headset className="h-4 w-4" />
           </span>
-          <h1 className="truncate text-base font-semibold text-[var(--text)]">
+          <h1 className="truncate text-[15px] font-semibold tracking-tight text-[var(--text)]">
             {t('appTitle')}
           </h1>
         </div>
 
-        {/* Desktop Main Tabs */}
+        {/* Desktop Main Tabs (Unified Segmented Pill Rail) */}
         {isAgent && (
-          <div className="hidden md:inline-flex items-center rounded-lg bg-[var(--fill)] p-0.5 ml-3">
+          <nav className="hidden md:inline-flex items-center gap-0.5 ml-3 rounded-xl bg-black/[0.05] dark:bg-white/[0.08] p-0.5">
             <button
               type="button"
               onClick={() => setMainTab('workbench')}
-              className={`inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center justify-center gap-1.5 h-[28px] px-3 rounded-[10px] text-[13px] font-medium transition-all duration-150 whitespace-nowrap ${
                 mainTab === 'workbench'
-                  ? 'bg-[var(--segment)] text-[var(--text)] shadow-[var(--segment-shadow)]'
-                  : 'text-[var(--text-2)]'
+                  ? 'bg-[var(--segment)] text-[var(--text)] shadow-xs font-semibold'
+                  : 'text-[var(--text-2)] hover:text-[var(--text)]'
               }`}
             >
-              <Inbox className="h-3.5 w-3.5" />
-              {t('tabWorkbench')}
+              <Inbox className="h-3.5 w-3.5 shrink-0" />
+              <span>{t('tabWorkbench')}</span>
             </button>
             <button
               type="button"
               onClick={() => setMainTab('analytics')}
-              className={`inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center justify-center gap-1.5 h-[28px] px-3 rounded-[10px] text-[13px] font-medium transition-all duration-150 whitespace-nowrap ${
                 mainTab === 'analytics'
-                  ? 'bg-[var(--segment)] text-[var(--text)] shadow-[var(--segment-shadow)]'
-                  : 'text-[var(--text-2)]'
+                  ? 'bg-[var(--segment)] text-[var(--text)] shadow-xs font-semibold'
+                  : 'text-[var(--text-2)] hover:text-[var(--text)]'
               }`}
             >
-              <BarChart3 className="h-3.5 w-3.5" />
-              {t('tabAnalytics')}
+              <BarChart3 className="h-3.5 w-3.5 shrink-0" />
+              <span>{t('tabAnalytics')}</span>
             </button>
             <button
               type="button"
               onClick={() => setMainTab('settings')}
-              className={`inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center justify-center gap-1.5 h-[28px] px-3 rounded-[10px] text-[13px] font-medium transition-all duration-150 whitespace-nowrap ${
                 mainTab === 'settings'
-                  ? 'bg-[var(--segment)] text-[var(--text)] shadow-[var(--segment-shadow)]'
-                  : 'text-[var(--text-2)]'
+                  ? 'bg-[var(--segment)] text-[var(--text)] shadow-xs font-semibold'
+                  : 'text-[var(--text-2)] hover:text-[var(--text)]'
               }`}
             >
-              <Settings className="h-3.5 w-3.5" />
-              {t('tabSettings')}
+              <Settings className="h-3.5 w-3.5 shrink-0" />
+              <span>{t('tabSettings')}</span>
             </button>
-          </div>
+          </nav>
         )}
 
         <div className="ml-auto flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setPortalModalOpen(true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--fill-button)] px-2.5 sm:px-3 text-xs font-medium text-[var(--text)] hd-hover-fill"
+            className="inline-flex h-[var(--capsule-height,30px)] md:h-8 items-center justify-center gap-1.5 rounded-full bg-[var(--fill-button)] px-3 text-[13px] font-medium text-[var(--text)] hd-hover-fill whitespace-nowrap shrink-0"
           >
-            <Globe className="h-3.5 w-3.5 text-[var(--primary-text)]" />
+            <Globe className="h-3.5 w-3.5 text-[var(--primary-text)] shrink-0" />
             <span className="hidden sm:inline">{t('portalShare')}</span>
             <span className="sm:hidden">{t('portalShareShort')}</span>
           </button>
@@ -271,43 +271,45 @@ function HelpdeskHomePage() {
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--brand)] px-2.5 sm:px-3.5 text-xs font-medium text-white hd-hover-primary"
+            className="inline-flex h-[var(--capsule-height,30px)] md:h-8 items-center justify-center gap-1.5 rounded-full bg-[var(--brand)] px-3.5 text-[13px] font-medium text-white hd-hover-primary whitespace-nowrap shrink-0"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden sm:inline">{t('newTicket')}</span>
             <span className="sm:hidden">{t('newTicketShort')}</span>
           </button>
         </div>
       </header>
 
-      {/* Mobile Main Tabs (scrollable, never clipped) */}
+      {/* Mobile Main Tabs (Transparent Wrapper + Segmented Pill Rail) */}
       {isAgent && (
-        <div className="flex md:hidden items-center gap-1.5 overflow-x-auto bg-[var(--block)] px-4 py-2 border-b border-[var(--separator)] hd-no-scrollbar shrink-0">
-          {(
-            [
-              { key: 'workbench', label: t('tabWorkbench'), icon: Inbox },
-              { key: 'analytics', label: t('tabAnalytics'), icon: BarChart3 },
-              { key: 'settings', label: t('tabSettings'), icon: Settings },
-            ] as const
-          ).map((item) => {
-            const Icon = item.icon
-            const active = mainTab === item.key
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setMainTab(item.key)}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                  active
-                    ? 'bg-[var(--primary-soft)] text-[var(--primary-text)]'
-                    : 'bg-[var(--fill)] text-[var(--text-2)]'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {item.label}
-              </button>
-            )
-          })}
+        <div className="flex md:hidden items-center px-4 pb-2 bg-transparent shrink-0">
+          <div className="w-full inline-flex items-center gap-0.5 rounded-xl bg-black/[0.05] dark:bg-white/[0.08] p-0.5">
+            {(
+              [
+                { key: 'workbench', label: t('tabWorkbench'), icon: Inbox },
+                { key: 'analytics', label: t('tabAnalytics'), icon: BarChart3 },
+                { key: 'settings', label: t('tabSettings'), icon: Settings },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon
+              const active = mainTab === item.key
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setMainTab(item.key)}
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 h-[28px] px-2 rounded-[10px] text-[13px] font-medium whitespace-nowrap transition-all duration-150 ${
+                    active
+                      ? 'bg-[var(--segment)] text-[var(--text)] shadow-xs font-semibold'
+                      : 'text-[var(--text-2)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              )
+            })}
+          </div>
         </div>
       )}
 
@@ -352,7 +354,7 @@ function HelpdeskHomePage() {
                   >
                     <span>{vt.label}</span>
                     <span
-                      className={`rounded-full px-1.5 py-0.2 text-[11px] ${
+                      className={`inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-semibold leading-none tabular-nums shrink-0 ${
                         active
                           ? 'bg-white/20 text-white'
                           : vt.key === 'sla_risk' && vt.count > 0

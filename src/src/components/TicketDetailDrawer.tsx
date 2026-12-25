@@ -392,7 +392,7 @@ export function TicketDetailDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end bg-[var(--mask)]"
+      className="fixed inset-0 z-40 flex justify-end bg-[var(--mask)] backdrop-blur-[2px] hd-overlay-enter"
       onClick={onClose}
     >
       <div
@@ -400,7 +400,7 @@ export function TicketDetailDrawer({
         aria-modal="true"
         data-state="open"
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full md:max-w-3xl flex-col bg-[var(--canvas)] shadow-[var(--drawer-shadow)]"
+        className="flex h-full w-full md:max-w-3xl flex-col bg-[var(--canvas)] shadow-[var(--drawer-shadow)] hd-drawer-enter"
       >
         {/* Drawer Header: close button on LEFT */}
         <div className="hd-drawer-header bg-[var(--block)] border-b border-[var(--separator)]">

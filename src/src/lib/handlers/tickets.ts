@@ -79,7 +79,7 @@ export async function handleGetMe(request: Request): Promise<Response> {
 
   return Response.json({
     user,
-    version: process.env.HELPDESK_VERSION || '0.3.0',
+    version: process.env.HELPDESK_VERSION || '0.3.1',
     queues: listQueues(),
     slaPolicies: listSlaPolicies(),
     cannedResponses: user.isAgent ? listCannedResponses() : [],
