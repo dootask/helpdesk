@@ -1,11 +1,11 @@
 node_modules/
-src/node_modules/
-src/.output/
-src/.tanstack/
-src/dist/
-src/data/
+dist/
+_build/
+.mooncakes/
 *.db
 *.db-wal
 *.db-shm
 .DS_Store
-*.log
+.env
+.env.local
+data/
