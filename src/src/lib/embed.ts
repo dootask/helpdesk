@@ -71,7 +71,11 @@ export function buildPortalIframeCode(
   },
 ): string {
   const src = buildPortalIframeUrl(origin, opts)
-  return `<iframe src="${src}" width="100%" height="680" frameborder="0" style="border:0;border-radius:12px;"></iframe>`
+  const scheme =
+    opts.theme === 'dark' || opts.theme === 'light'
+      ? `color-scheme:${opts.theme};`
+      : ''
+  return `<iframe src="${src}" width="100%" height="680" frameborder="0" style="border:0;border-radius:12px;${scheme}"></iframe>`
 }
 
 export function postParentMessage(payload: Record<string, unknown>): void {
