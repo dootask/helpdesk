@@ -833,17 +833,68 @@ async test "one-time short link exports (POST /api/exports SheetJS xlsx + CSV co
     assert_eq(g2.code, 404)
 
     // 2. CSV compatibility endpoint
+    let today_utc = @plugin_kit.format_date_utc(@plugin_kit.now_ms())
+    assert_false(today_utc.has_prefix("1970-"))
     let (csv_r, csv_b) = @http.get(
       "\{base}/api/tickets/export",
       headers=bearer_headers("agent-token"),
     )
     assert_eq(csv_r.code, 200)
-    let csv_url = @helpdesk_server.json_str(parse_obj(csv_b.text()), "url", "")
+    let csv_obj = parse_obj(csv_b.text())
+    let csv_filename = @helpdesk_server.json_str(csv_obj, "filename", "")
+    assert_false(csv_filename.contains("1970-"))
+    assert_eq(csv_filename, "helpdesk-tickets-\{today_utc}.csv")
+    let csv_url = @helpdesk_server.json_str(csv_obj, "url", "")
     let (c1, c1_b) = @http.get("\{base}\{csv_url}")
     assert_eq(c1.code, 200)
     assert_true(c1_b.text().contains("HD-1001"))
     let (c2, _) = @http.get("\{base}\{csv_url}")
     assert_eq(c2.code, 404)
+  })
+}
+
+///|
+async test "analytics trend7d uses real UTC dates (never 1970-) and counts today's tickets accurately" {
+  with_test_server(run=(_app, base, _sent) => {
+    let today_utc = @plugin_kit.format_date_utc(@plugin_kit.now_ms())
+    let current_year = today_utc[:4].to_owned()
+    assert_false(today_utc.has_prefix("1970-"))
+
+    let (r, b) = @http.get(
+      "\{base}/api/analytics",
+      headers=bearer_headers("agent-token"),
+    )
+    assert_eq(r.code, 200)
+    let analytics = match parse_obj(b.text()).get("analytics") {
+      Some(Object(m)) => m
+      _ => abort("missing analytics")
+    }
+    let trend = match analytics.get("trend7d") {
+      Some(Array(a)) => a
+      _ => abort("missing trend7d")
+    }
+    assert_eq(trend.length(), 7)
+
+    let mut last_date = ""
+    let mut today_created : Int32 = 0
+    for item in trend {
+      match item {
+        Object(m) => {
+          let d = @helpdesk_server.json_str(m, "date", "")
+          assert_false(d.has_prefix("1970-"))
+          assert_eq(d.length(), 10)
+          if d == today_utc {
+            today_created = @helpdesk_server.json_int(m, "created", 0)
+          }
+          last_date = d
+        }
+        _ => abort("invalid trend item")
+      }
+    }
+    assert_eq(last_date, today_utc)
+    assert_true(last_date.has_prefix(current_year))
+    // Seeded HD-1001 and HD-1005 were created within the last hour (today)
+    assert_true(today_created >= 1)
   })
 }
 

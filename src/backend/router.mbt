@@ -1127,7 +1127,7 @@ pub async fn AppState::handle_request(
         keyword~,
       )
       let csv = build_tickets_csv(items)
-      let date_str = @plugin_kit.format_date_utc(@plugin_kit.now_sec())
+      let date_str = @plugin_kit.format_date_utc(@plugin_kit.now_ms())
       let filename = "helpdesk-tickets-\{date_str}.csv"
       let token = self.downloads.create_bytes(
         filename,

@@ -3189,7 +3189,7 @@ pub fn Store::get_analytics_summary(
   let day_ms : Int64 = 86_400_000L
   for offset in 0..<7 {
     let d_ms = now_ms - (6 - offset).to_int64() * day_ms
-    let key = @plugin_kit.format_date_utc(d_ms / 1000L)
+    let key = @plugin_kit.format_date_utc(d_ms)
     let mut created_cnt : Int32 = 0
     let mut resolved_cnt : Int32 = 0
     for t in tickets {
