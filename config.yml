@@ -6,6 +6,7 @@ description:
   zh: 企业级工单中心与支持台，支持多队列分配、双轨公开回复与内部备注、对外免登录自助提单与进度查询、SLA 预警/超时机器人告警、满意度评价、统计看板及一键转 DooTask 任务。
 author: kuaifan
 website: https://www.dootask.com/
+github: https://github.com/dootask/helpdesk
 tags:
   - 工单
   - 客服
