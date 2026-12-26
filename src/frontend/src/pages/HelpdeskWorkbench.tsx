@@ -408,7 +408,7 @@ export function HelpdeskWorkbench() {
                     key={vt.key}
                     type="button"
                     onClick={() => setView(vt.key)}
-                    className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                    className={`inline-flex h-9 md:h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                       active
                         ? 'bg-[var(--brand)] text-white'
                         : 'bg-[var(--block)] text-[var(--text-2)] hd-hover-block'
@@ -433,24 +433,24 @@ export function HelpdeskWorkbench() {
 
             {/* Search & Filters Bar (0 native <select>) */}
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 min-w-[180px] md:max-w-xs">
+              <div className="relative w-full md:w-auto md:flex-1 md:min-w-[200px] md:max-w-xs">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-3)]" />
                 <input
                   type="text"
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
                   placeholder={t('searchPlaceholder')}
-                  className="hd-input with-icon md:rounded-full"
+                  className="hd-input with-icon !h-9 md:!h-8 md:rounded-full"
                 />
               </div>
 
-              <div className="hidden md:flex items-center gap-2">
+              <div className="hidden md:flex flex-wrap items-center gap-2">
                 <AppSelect
                   value={statusFilter}
                   onValueChange={(v) =>
                     setStatusFilter(v as TicketStatus | 'all')
                   }
-                  className="w-32"
+                  className="w-auto min-w-[124px]"
                   options={[
                     { value: 'all', label: t('allStatuses') },
                     { value: 'open', label: t('status_open') },
@@ -468,7 +468,7 @@ export function HelpdeskWorkbench() {
                   onValueChange={(v) =>
                     setPriorityFilter(v as TicketPriority | 'all')
                   }
-                  className="w-32"
+                  className="w-auto min-w-[124px]"
                   options={[
                     { value: 'all', label: t('allPriorities') },
                     { value: 'urgent', label: t('priority_urgent') },
@@ -480,7 +480,7 @@ export function HelpdeskWorkbench() {
                 <AppSelect
                   value={queueFilter}
                   onValueChange={setQueueFilter}
-                  className="w-36"
+                  className="w-auto min-w-[136px]"
                   options={[
                     { value: 'all', label: t('allQueues') },
                     ...queues.map((q) => ({
@@ -494,7 +494,7 @@ export function HelpdeskWorkbench() {
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="h-8 rounded-lg px-2.5 text-xs text-[var(--primary-text)] hd-hover-fill"
+                    className="h-9 md:h-8 rounded-lg px-2.5 text-xs font-medium text-[var(--primary-text)] hd-hover-fill whitespace-nowrap shrink-0"
                   >
                     {t('resetFilter')}
                   </button>
@@ -509,9 +509,9 @@ export function HelpdeskWorkbench() {
                   <RadixPopover.Trigger asChild>
                     <button
                       type="button"
-                      className="inline-flex h-10 items-center gap-1.5 rounded-[10px] bg-[var(--block)] px-3 text-xs font-medium text-[var(--text)]"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-[var(--block)] px-3 text-xs font-medium text-[var(--text)] whitespace-nowrap shrink-0"
                     >
-                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                      <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
                       <span>{t('filterBtn')}</span>
                       {activeFilterCount > 0 && (
                         <span className="inline-flex items-center justify-center min-w-[16px] h-[16px] rounded-full bg-[var(--brand)] px-1 text-[10px] leading-none text-white">
@@ -522,7 +522,7 @@ export function HelpdeskWorkbench() {
                   </RadixPopover.Trigger>
                   <RadixPopover.Portal>
                     <RadixPopover.Content
-                      align="end"
+                      align="start"
                       sideOffset={6}
                       collisionPadding={overlayCollisionPadding()}
                       className="z-50 w-72 space-y-3 rounded-2xl bg-[var(--overlay)] p-4 shadow-[var(--overlay-shadow)]"
@@ -602,7 +602,7 @@ export function HelpdeskWorkbench() {
                             resetFilters()
                             setFilterOpen(false)
                           }}
-                          className="w-full rounded-lg bg-[var(--fill-button)] py-2 text-xs font-medium text-[var(--text)]"
+                          className="w-full h-10 rounded-lg bg-[var(--fill-button)] text-sm font-medium text-[var(--text)]"
                         >
                           {t('resetFilter')}
                         </button>
@@ -610,6 +610,15 @@ export function HelpdeskWorkbench() {
                     </RadixPopover.Content>
                   </RadixPopover.Portal>
                 </RadixPopover.Root>
+                {(activeFilterCount > 0 || keyword.trim()) && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="h-9 rounded-[10px] px-2.5 text-xs font-medium text-[var(--primary-text)] hd-hover-fill whitespace-nowrap shrink-0"
+                  >
+                    {t('resetFilter')}
+                  </button>
+                )}
               </div>
 
               <button
@@ -617,7 +626,7 @@ export function HelpdeskWorkbench() {
                 onClick={() => void loadTickets()}
                 disabled={loadingList}
                 title="Refresh"
-                className="ml-auto inline-flex h-10 w-10 md:h-8 md:w-8 items-center justify-center rounded-lg bg-[var(--block)] text-[var(--text-2)] hd-hover-block shrink-0"
+                className="ml-auto inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-[10px] md:rounded-lg bg-[var(--block)] text-[var(--text-2)] hd-hover-block shrink-0"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${loadingList ? 'animate-spin' : ''}`}

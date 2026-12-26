@@ -24,7 +24,6 @@ import {
   deleteCannedApi,
   deleteFaqApi,
   deleteQueueApi,
-  resolveUsersApi,
   savePortalSettingsApi,
   saveSlaPoliciesApi,
   sendTestBotNotifyApi,
@@ -33,7 +32,12 @@ import {
   uploadPortalLogoApi,
 } from '@/lib/api'
 import { useBackLayer } from '@/lib/back-intercept'
-import { confirmAction, pickDooTaskUsers, showToast } from '@/lib/dootask'
+import {
+  confirmAction,
+  pickDooTaskUsers,
+  resolveUserProfilesBatch,
+  showToast,
+} from '@/lib/dootask'
 import { useLocale } from '@/lib/i18n'
 import { useAnimatedPresence } from '@/lib/use-animated-presence'
 import type {
@@ -235,8 +239,8 @@ export function SettingsView({
       new Set(queues.flatMap((q) => q.agentUserIds ?? [])),
     )
     if (allIds.length === 0) return
-    resolveUsersApi(allIds)
-      .then((res) => setUserProfiles((prev) => ({ ...prev, ...res.users })))
+    resolveUserProfilesBatch(allIds)
+      .then((users) => setUserProfiles((prev) => ({ ...prev, ...users })))
       .catch(() => {})
   }, [queues])
 
@@ -408,7 +412,7 @@ export function SettingsView({
             type="button"
             disabled={savingSla}
             onClick={() => void handleSaveSla()}
-            className="inline-flex h-8 min-w-[72px] items-center justify-center gap-1.5 rounded-lg bg-[var(--brand)] px-3 text-xs font-medium text-white hd-hover-primary"
+            className="inline-flex h-10 md:h-8 min-w-[76px] items-center justify-center gap-1.5 rounded-lg bg-[var(--brand)] px-4 text-sm md:text-[13px] font-medium text-white hd-hover-primary whitespace-nowrap shrink-0"
           >
             {savingSla && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             <span>{savingSla ? t('saving') : t('save')}</span>
@@ -484,7 +488,7 @@ export function SettingsView({
               type="button"
               disabled={savingPortal}
               onClick={() => void handleSavePortalBranding()}
-              className="inline-flex h-8 min-w-[92px] items-center justify-center gap-1.5 rounded-lg bg-[var(--brand)] px-3 text-xs font-medium text-white hd-hover-primary disabled:opacity-50"
+              className="inline-flex h-10 md:h-8 min-w-[96px] items-center justify-center gap-1.5 rounded-lg bg-[var(--brand)] px-4 text-sm md:text-[13px] font-medium text-white hd-hover-primary disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               {savingPortal && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>保存门户设置</span>
@@ -532,8 +536,8 @@ export function SettingsView({
                 支持 PNG / JPG / WebP / GIF，大小 ≤ 2MB
               </div>
             </div>
-            <div className="flex items-center gap-1.5">
-              <label className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-[var(--fill-button)] px-2.5 text-xs font-medium text-[var(--text)] hd-hover-fill">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <label className="inline-flex h-9 md:h-8 cursor-pointer items-center gap-1 rounded-lg bg-[var(--fill-button)] px-3 text-xs font-medium text-[var(--text)] hd-hover-fill whitespace-nowrap shrink-0">
                 {uploadingLogo ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
@@ -562,9 +566,9 @@ export function SettingsView({
                     setPortalLogoBroken(false)
                   }}
                   title="恢复默认图标"
-                  className="inline-flex h-7 items-center gap-1 rounded-lg bg-[var(--fill)] px-2 text-xs text-[var(--text-2)] hd-hover-fill"
+                  className="inline-flex h-9 md:h-8 items-center gap-1 rounded-lg bg-[var(--fill)] px-2.5 text-xs text-[var(--text-2)] hd-hover-fill whitespace-nowrap shrink-0"
                 >
-                  <RotateCcw className="h-3 w-3" />
+                  <RotateCcw className="h-3 w-3 shrink-0" />
                   <span>恢复默认图标</span>
                 </button>
               )}
@@ -633,7 +637,7 @@ export function SettingsView({
               type="button"
               disabled={testingBot}
               onClick={() => void handleTestBot()}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--fill-button)] px-3 text-xs font-medium text-[var(--text)] hd-hover-fill shrink-0"
+              className="inline-flex h-9 md:h-8 items-center gap-1.5 rounded-lg bg-[var(--fill-button)] px-3 text-xs font-medium text-[var(--text)] hd-hover-fill whitespace-nowrap shrink-0"
             >
               {testingBot ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -681,20 +685,20 @@ export function SettingsView({
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
                       onClick={() => openQueueEditor(q)}
-                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-[var(--fill-button)] px-2.5 text-xs text-[var(--text)] hd-hover-fill"
+                      className="inline-flex h-9 md:h-8 items-center gap-1 rounded-lg bg-[var(--fill-button)] px-2.5 text-xs font-medium text-[var(--text)] hd-hover-fill whitespace-nowrap shrink-0"
                     >
-                      <Settings2 className="h-3.5 w-3.5" />
+                      <Settings2 className="h-3.5 w-3.5 shrink-0" />
                       <span>{t('editQueue')}</span>
                     </button>
                     {queues.length > 1 && (
                       <button
                         type="button"
                         onClick={() => void handleDeleteQueue(q)}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-3)] hover:text-[var(--danger-text)]"
+                        className="inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-lg text-[var(--text-3)] hover:text-[var(--danger-text)] shrink-0"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -705,7 +709,7 @@ export function SettingsView({
                 {isEditing && (
                   <div className="space-y-3 pt-2.5 border-t border-[var(--separator)]">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div className="space-y-1">
+                      <div className="space-y-1 min-w-0">
                         <label className="block text-xs font-medium text-[var(--text-2)]">
                           {t('assignModeLabel')}
                         </label>
@@ -729,55 +733,54 @@ export function SettingsView({
                         />
                       </div>
 
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <label className="text-xs font-medium text-[var(--text-2)]">
-                            {t('queueAgentsLabel')}
-                          </label>
+                      <div className="space-y-1 min-w-0">
+                        <label className="block text-xs font-medium text-[var(--text-2)]">
+                          {t('queueAgentsLabel')}
+                        </label>
+                        <div className="flex min-h-10 md:min-h-8 w-full min-w-0 flex-wrap items-center justify-between gap-2 rounded-[10px] md:rounded-lg bg-[var(--fill)] px-2.5 py-1">
+                          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                            {editAgentIds.length === 0 ? (
+                              <span className="truncate text-xs text-[var(--text-3)]">
+                                {t('queueAgentsFallbackHint')}
+                              </span>
+                            ) : (
+                              editAgentIds.map((uid) => {
+                                const profile = userProfiles[uid]
+                                return (
+                                  <span
+                                    key={uid}
+                                    className="inline-flex items-center gap-1 rounded-full bg-[var(--block)] py-0.5 pl-1 pr-1.5"
+                                  >
+                                    <UserChip
+                                      userid={uid}
+                                      name={profile?.nickname || `用户#${uid}`}
+                                      avatar={profile?.avatar}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setEditAgentIds((prev) =>
+                                          prev.filter((id) => id !== uid),
+                                        )
+                                      }
+                                      className="text-[var(--text-3)] hover:text-[var(--danger-text)] shrink-0"
+                                    >
+                                      <X className="h-3 w-3" />
+                                    </button>
+                                  </span>
+                                )
+                              })
+                            )}
+                          </div>
                           <button
                             type="button"
                             onClick={() => void handlePickQueueAgents()}
-                            className="inline-flex h-6 items-center gap-1 rounded-md bg-[var(--primary-soft)] px-2 text-[11px] font-medium text-[var(--primary-text)]"
+                            className="inline-flex h-7 md:h-6 items-center gap-1 rounded-md bg-[var(--primary-soft)] px-2.5 text-xs font-medium text-[var(--primary-text)] hover:bg-[var(--primary-soft-hover)] whitespace-nowrap shrink-0"
                           >
-                            <UserPlus className="h-3 w-3" />
+                            <UserPlus className="h-3 w-3 shrink-0" />
                             <span>{t('pickQueueAgents')}</span>
                           </button>
                         </div>
-
-                        {editAgentIds.length === 0 ? (
-                          <p className="text-[11px] text-[var(--text-3)] pt-1">
-                            {t('queueAgentsFallbackHint')}
-                          </p>
-                        ) : (
-                          <div className="flex flex-wrap gap-1.5 pt-1">
-                            {editAgentIds.map((uid) => {
-                              const profile = userProfiles[uid]
-                              return (
-                                <span
-                                  key={uid}
-                                  className="inline-flex items-center gap-1 rounded-full bg-[var(--block)] py-0.5 pl-1 pr-1.5"
-                                >
-                                  <UserChip
-                                    userid={uid}
-                                    name={profile?.nickname || `用户#${uid}`}
-                                    avatar={profile?.avatar}
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setEditAgentIds((prev) =>
-                                        prev.filter((id) => id !== uid),
-                                      )
-                                    }
-                                    className="text-[var(--text-3)] hover:text-[var(--danger-text)]"
-                                  >
-                                    <X className="h-3 w-3" />
-                                  </button>
-                                </span>
-                              )
-                            })}
-                          </div>
-                        )}
                       </div>
                     </div>
 
@@ -785,7 +788,7 @@ export function SettingsView({
                       <button
                         type="button"
                         onClick={() => setEditingQueueId(null)}
-                        className="h-8 rounded-lg bg-[var(--fill-button)] px-3 text-xs text-[var(--text)] hd-hover-fill"
+                        className="h-10 md:h-8 rounded-lg bg-[var(--fill-button)] px-4 text-sm md:text-[13px] font-medium text-[var(--text)] hd-hover-fill whitespace-nowrap shrink-0"
                       >
                         {t('cancel')}
                       </button>
@@ -793,7 +796,7 @@ export function SettingsView({
                         type="button"
                         disabled={savingQueue}
                         onClick={() => void handleSaveQueueConfig(q.id)}
-                        className="inline-flex h-8 min-w-[72px] items-center justify-center gap-1.5 rounded-lg bg-[var(--brand)] px-3 text-xs font-medium text-white hd-hover-primary"
+                        className="inline-flex h-10 md:h-8 min-w-[76px] items-center justify-center gap-1.5 rounded-lg bg-[var(--brand)] px-4 text-sm md:text-[13px] font-medium text-white hd-hover-primary whitespace-nowrap shrink-0"
                       >
                         {savingQueue && (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -828,7 +831,7 @@ export function SettingsView({
           <button
             type="submit"
             disabled={addingQueue || !newQueueName.trim()}
-            className="inline-flex h-10 md:h-8 items-center gap-1 rounded-lg bg-[var(--brand)] px-3 text-xs font-medium text-white hd-hover-primary disabled:opacity-50"
+            className="inline-flex h-10 md:h-8 items-center gap-1 rounded-lg bg-[var(--brand)] px-4 text-sm md:text-[13px] font-medium text-white hd-hover-primary disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>{t('addQueue')}</span>
@@ -891,7 +894,7 @@ export function SettingsView({
               !newCannedTitle.trim() ||
               !newCannedContent.trim()
             }
-            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[var(--brand)] px-3 text-xs font-medium text-white hd-hover-primary disabled:opacity-50"
+            className="inline-flex h-10 md:h-8 items-center gap-1 rounded-lg bg-[var(--brand)] px-4 text-sm md:text-[13px] font-medium text-white hd-hover-primary disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>{t('addCanned')}</span>
@@ -911,7 +914,7 @@ export function SettingsView({
           <button
             type="button"
             onClick={openCreateFaq}
-            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[var(--brand)] px-3 text-xs font-medium text-white hd-hover-primary"
+            className="inline-flex h-9 md:h-8 items-center gap-1 rounded-lg bg-[var(--brand)] px-3.5 text-xs font-medium text-white hd-hover-primary whitespace-nowrap shrink-0"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>{t('faqAddBtn')}</span>
@@ -1093,14 +1096,14 @@ export function SettingsView({
                 <button
                   type="button"
                   onClick={() => setFaqModalOpen(false)}
-                  className="h-9 rounded-lg bg-[var(--fill-button)] px-4 text-xs font-medium text-[var(--text)] hd-hover-fill"
+                  className="h-10 md:h-8 rounded-lg bg-[var(--fill-button)] px-4 text-sm md:text-[13px] font-medium text-[var(--text)] hd-hover-fill whitespace-nowrap shrink-0"
                 >
                   {t('cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={savingFaq || !faqTitle.trim() || !faqContent.trim()}
-                  className="inline-flex h-9 min-w-[80px] items-center justify-center gap-1.5 rounded-lg bg-[var(--brand)] px-4 text-xs font-medium text-white hd-hover-primary disabled:opacity-50"
+                  className="inline-flex h-10 md:h-8 min-w-[80px] items-center justify-center gap-1.5 rounded-lg bg-[var(--brand)] px-4 text-sm md:text-[13px] font-medium text-white hd-hover-primary disabled:opacity-50 whitespace-nowrap shrink-0"
                 >
                   {savingFaq && (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />

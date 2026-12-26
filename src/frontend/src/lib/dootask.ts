@@ -250,6 +250,180 @@ export async function confirmAction(options: {
   return window.confirm(`${options.title}\n\n${options.content}`)
 }
 
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+}
+
+/** 将纯文本按行转为安全 HTML 段落（每行包 <p>...</p>，空行使用 <p><br></p>） */
+export function textToTaskHtml(text: string): string {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => (line === '' ? '<p><br></p>' : `<p>${escapeHtml(line)}</p>`))
+    .join('')
+}
+
+function normalizeClientAvatar(raw?: string | null): string {
+  if (!raw) return ''
+  let s = raw.trim()
+  if (!s) return ''
+  if (s.startsWith('{{RemoteURL}}/')) {
+    s = `/${s.slice('{{RemoteURL}}/'.length)}`
+  } else if (s.startsWith('{{RemoteURL}}')) {
+    s = `/${s.slice('{{RemoteURL}}'.length)}`
+  }
+  return s
+}
+
+const userProfileCache = new Map<number, UserLite>()
+const attemptedProfileIds = new Set<number>()
+const pendingProfileIds = new Set<number>()
+const profileListeners = new Set<() => void>()
+let batchProfileTimer: number | null = null
+
+function notifyProfileListeners(): void {
+  for (const fn of profileListeners) fn()
+}
+
+export function seedUserProfiles(profiles: Array<UserLite>): void {
+  let changed = false
+  for (const p of profiles) {
+    if (!p.userid || p.userid <= 0) continue
+    const avatar = normalizeClientAvatar(p.avatar)
+    const prev = userProfileCache.get(p.userid)
+    const next: UserLite = {
+      userid: p.userid,
+      nickname: p.nickname || prev?.nickname || `用户#${p.userid}`,
+      email: p.email || prev?.email,
+      avatar: avatar || prev?.avatar || '',
+    }
+    if (
+      !prev ||
+      prev.avatar !== next.avatar ||
+      prev.nickname !== next.nickname
+    ) {
+      userProfileCache.set(p.userid, next)
+      changed = true
+    }
+  }
+  if (changed) notifyProfileListeners()
+}
+
+export async function resolveUserProfilesBatch(
+  userIds: Array<number>,
+): Promise<Record<number, UserLite>> {
+  const uniqueIds = Array.from(
+    new Set(userIds.map((id) => Number(id)).filter((id) => id > 0)),
+  )
+  const missing = uniqueIds.filter((id) => {
+    const cached = userProfileCache.get(id)
+    return !cached?.avatar && !attemptedProfileIds.has(id)
+  })
+
+  if (missing.length > 0) {
+    for (const id of missing) attemptedProfileIds.add(id)
+
+    const tools = await getHostedTools()
+    if (tools) {
+      try {
+        const profiles = await tools.fetchUsers(missing)
+        seedUserProfiles(
+          profiles.map((u) => ({
+            userid: Number(u.userid),
+            nickname: u.nickname || `用户#${u.userid}`,
+            email: u.email,
+            avatar: normalizeClientAvatar(u.userimg),
+          })),
+        )
+      } catch {
+        // fallback to backend /api/users/resolve -> /api/users/basic
+      }
+    }
+
+    const stillMissing = missing.filter(
+      (id) => !userProfileCache.get(id)?.avatar,
+    )
+    if (stillMissing.length > 0) {
+      const token = await getAppTokenSafe()
+      if (token) {
+        try {
+          const res = await fetch('/apps/helpdesk/api/users/resolve', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ userIds: stillMissing }),
+          })
+          if (res.ok) {
+            const data = (await res.json()) as {
+              users?: Record<string, UserLite>
+            }
+            if (data.users) {
+              seedUserProfiles(Object.values(data.users))
+            }
+          }
+        } catch {
+          // ignore network errors
+        }
+      }
+    }
+  }
+
+  const out: Record<number, UserLite> = {}
+  for (const id of uniqueIds) {
+    const p = userProfileCache.get(id)
+    if (p) out[id] = p
+  }
+  return out
+}
+
+function queueUserProfileFetch(userid: number): void {
+  if (!userid || userid <= 0) return
+  if (userProfileCache.get(userid)?.avatar || attemptedProfileIds.has(userid)) {
+    return
+  }
+  pendingProfileIds.add(userid)
+  if (batchProfileTimer !== null) return
+  batchProfileTimer = window.setTimeout(() => {
+    batchProfileTimer = null
+    const batch = Array.from(pendingProfileIds)
+    pendingProfileIds.clear()
+    if (batch.length > 0) {
+      void resolveUserProfilesBatch(batch)
+    }
+  }, 30)
+}
+
+export function useResolvedUserAvatar(
+  userid?: number | null,
+  initialAvatar?: string,
+): string {
+  const cleanInitial = normalizeClientAvatar(initialAvatar)
+  const [, setTick] = useState(0)
+
+  useEffect(() => {
+    if (!userid || userid <= 0 || cleanInitial) return
+    if (userProfileCache.get(userid)?.avatar) return
+
+    const onUpdate = () => setTick((n) => n + 1)
+    profileListeners.add(onUpdate)
+    queueUserProfileFetch(userid)
+    return () => {
+      profileListeners.delete(onUpdate)
+    }
+  }, [userid, cleanInitial])
+
+  if (cleanInitial) return cleanInitial
+  if (!userid || userid <= 0) return ''
+  return userProfileCache.get(userid)?.avatar ?? ''
+}
+
 export async function pickDooTaskUsers(options?: {
   selected?: Array<number>
   max?: number
@@ -265,15 +439,17 @@ export async function pickDooTaskUsers(options?: {
     if (ids.length === 0) return []
     const profiles = await tools.fetchUsers(ids).catch(() => [])
     const map = new Map(profiles.map((u) => [Number(u.userid), u]))
-    return ids.map((id) => {
+    const picked = ids.map((id) => {
       const u = map.get(id)
       return {
         userid: id,
         nickname: u?.nickname || `用户#${id}`,
         email: u?.email,
-        avatar: u?.userimg,
+        avatar: normalizeClientAvatar(u?.userimg),
       }
     })
+    seedUserProfiles(picked)
+    return picked
   } catch {
     return null
   }
@@ -313,7 +489,7 @@ export async function openDooTaskAddTask(params: {
   try {
     await tools.addTask({
       name: params.name,
-      content: params.content,
+      content: textToTaskHtml(params.content),
     })
     return 'opened'
   } catch {

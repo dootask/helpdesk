@@ -283,30 +283,31 @@ export function TicketDetailDrawer({
 
   const handleConvertToTask = async () => {
     if (!ticket) return
-    const recentPublic = comments
-      .slice(-4)
-      .map(
-        (c) =>
-          `- [${c.visibility === 'internal' ? '内部备注' : '回复'}] ${c.authorName}: ${c.content}`,
-      )
-      .join('\n')
-
-    const content = [
+    const lines: Array<string> = [
       `工单号：${ticket.ticketNo}`,
       `优先级：${t(`priority_${ticket.priority}`)} | 队列：${ticket.queueName}`,
       `提交人：${ticket.requesterName}${ticket.requesterEmail ? ` (${ticket.requesterEmail})` : ''}`,
       `解决 SLA 截止：${formatDateTime(ticket.resolutionDueAt)}`,
       '',
       '【工单描述】',
-      ticket.description || '（无详细描述）',
-      recentPublic ? `\n【沟通摘要】\n${recentPublic}` : '',
+      ...(ticket.description || '（无详细描述）')
+        .replace(/\r\n?/g, '\n')
+        .split('\n'),
     ]
-      .filter(Boolean)
-      .join('\n')
+
+    const recent = comments.slice(-4)
+    if (recent.length > 0) {
+      lines.push('', '【沟通摘要】')
+      for (const c of recent) {
+        const prefix = `- [${c.visibility === 'internal' ? '内部备注' : '回复'}] ${c.authorName}: `
+        const parts = (c.content || '').replace(/\r\n?/g, '\n').split('\n')
+        lines.push(`${prefix}${parts[0] ?? ''}`, ...parts.slice(1))
+      }
+    }
 
     const res = await openDooTaskAddTask({
       name: `[${ticket.ticketNo}] ${ticket.title}`,
-      content,
+      content: lines.join('\n'),
     })
     if (res === 'unsupported') {
       await showToast('info', t('convertToTaskStandaloneHint'))
@@ -475,9 +476,9 @@ export function TicketDetailDrawer({
                     <button
                       type="button"
                       onClick={() => setMergeModalOpen(true)}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--fill-button)] px-2.5 text-xs font-medium text-[var(--text)] hd-hover-fill"
+                      className="inline-flex h-9 md:h-8 items-center gap-1.5 rounded-lg bg-[var(--fill-button)] px-2.5 text-xs font-medium text-[var(--text)] hd-hover-fill whitespace-nowrap shrink-0"
                     >
-                      <GitMerge className="h-3.5 w-3.5" />
+                      <GitMerge className="h-3.5 w-3.5 shrink-0" />
                       <span>{t('mergeTicket')}</span>
                     </button>
                   )}
@@ -486,9 +487,9 @@ export function TicketDetailDrawer({
                   <button
                     type="button"
                     onClick={() => void handleConvertToTask()}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--primary-soft)] px-3 text-xs font-medium text-[var(--primary-text)] transition-colors hover:bg-[var(--primary-soft-hover)]"
+                    className="inline-flex h-9 md:h-8 items-center gap-1.5 rounded-lg bg-[var(--primary-soft)] px-3 text-xs font-medium text-[var(--primary-text)] transition-colors hover:bg-[var(--primary-soft-hover)] whitespace-nowrap shrink-0"
                   >
-                    <ClipboardList className="h-3.5 w-3.5" />
+                    <ClipboardList className="h-3.5 w-3.5 shrink-0" />
                     <span className="hidden sm:inline">
                       {t('convertToTask')}
                     </span>
@@ -513,9 +514,9 @@ export function TicketDetailDrawer({
                           },
                         )
                       }
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--brand)] px-3 text-xs font-medium text-white hd-hover-primary disabled:opacity-60"
+                      className="inline-flex h-9 md:h-8 items-center gap-1.5 rounded-lg bg-[var(--brand)] px-3 text-xs font-medium text-white hd-hover-primary disabled:opacity-60 whitespace-nowrap shrink-0"
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                       <span>{t('actionResolve')}</span>
                     </button>
                   )}
@@ -534,9 +535,9 @@ export function TicketDetailDrawer({
                         },
                       )
                     }
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--fill-button)] px-3 text-xs font-medium text-[var(--text)] hd-hover-fill"
+                    className="inline-flex h-9 md:h-8 items-center gap-1.5 rounded-lg bg-[var(--fill-button)] px-3 text-xs font-medium text-[var(--text)] hd-hover-fill whitespace-nowrap shrink-0"
                   >
-                    <XCircle className="h-3.5 w-3.5" />
+                    <XCircle className="h-3.5 w-3.5 shrink-0" />
                     <span>{t('actionClose')}</span>
                   </button>
                 )}
@@ -558,9 +559,9 @@ export function TicketDetailDrawer({
                           },
                         )
                       }
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--fill-button)] px-3 text-xs font-medium text-[var(--text)] hd-hover-fill"
+                      className="inline-flex h-9 md:h-8 items-center gap-1.5 rounded-lg bg-[var(--fill-button)] px-3 text-xs font-medium text-[var(--text)] hd-hover-fill whitespace-nowrap shrink-0"
                     >
-                      <RotateCcw className="h-3.5 w-3.5" />
+                      <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                       <span>{t('actionReopen')}</span>
                     </button>
                   )}
@@ -571,7 +572,7 @@ export function TicketDetailDrawer({
                     disabled={mutating}
                     onClick={() => void handleDelete()}
                     title={t('actionDelete')}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--danger-soft)] text-[var(--danger-text)]"
+                    className="inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-lg bg-[var(--danger-soft)] text-[var(--danger-text)] shrink-0"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -598,11 +599,11 @@ export function TicketDetailDrawer({
             </div>
 
             <div className="grid grid-cols-1 gap-3 rounded-2xl bg-[var(--block)] p-4 sm:grid-cols-2">
-              <div className="space-y-1">
+              <div className="space-y-1 min-w-0">
                 <span className="text-xs text-[var(--text-3)]">
                   {t('detailRequester')}
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex min-h-10 md:min-h-8 items-center gap-2 rounded-[10px] md:rounded-lg bg-[var(--block-2)] px-2.5 py-1">
                   <UserChip
                     userid={ticket.requesterId}
                     name={ticket.requesterName}
@@ -616,30 +617,32 @@ export function TicketDetailDrawer({
                 </div>
               </div>
 
-              <div className="space-y-1">
+              <div className="space-y-1 min-w-0">
                 <span className="text-xs text-[var(--text-3)]">
                   {t('detailAssignee')}
                 </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  {ticket.assigneeId ? (
-                    <UserChip
-                      userid={ticket.assigneeId}
-                      name={ticket.assigneeName}
-                      avatar={ticket.assigneeAvatar}
-                    />
-                  ) : (
-                    <span className="text-xs text-[var(--text-3)]">
-                      {t('unassigned')}
-                    </span>
-                  )}
+                <div className="flex min-h-10 md:min-h-8 flex-wrap items-center justify-between gap-2 rounded-[10px] md:rounded-lg bg-[var(--fill)] px-2.5 py-1">
+                  <div className="flex min-w-0 items-center">
+                    {ticket.assigneeId ? (
+                      <UserChip
+                        userid={ticket.assigneeId}
+                        name={ticket.assigneeName}
+                        avatar={ticket.assigneeAvatar}
+                      />
+                    ) : (
+                      <span className="text-xs text-[var(--text-3)]">
+                        {t('unassigned')}
+                      </span>
+                    )}
+                  </div>
                   {isAgent && (
-                    <>
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => void handlePickAssignee()}
-                        className="inline-flex h-6 items-center gap-1 rounded-md bg-[var(--fill-button)] px-2 text-xs text-[var(--text)] hd-hover-fill"
+                        className="inline-flex h-7 md:h-6 items-center gap-1 rounded-md bg-[var(--block)] px-2.5 text-xs font-medium text-[var(--text)] hd-hover-fill whitespace-nowrap shrink-0"
                       >
-                        <UserPlus className="h-3 w-3" />
+                        <UserPlus className="h-3 w-3 shrink-0" />
                         <span>{t('pickAgent')}</span>
                       </button>
                       {user && ticket.assigneeId !== user.userid && (
@@ -661,12 +664,12 @@ export function TicketDetailDrawer({
                               },
                             )
                           }
-                          className="inline-flex h-6 items-center rounded-md bg-[var(--primary-soft)] px-2 text-xs text-[var(--primary-text)]"
+                          className="inline-flex h-7 md:h-6 items-center rounded-md bg-[var(--primary-soft)] px-2.5 text-xs font-medium text-[var(--primary-text)] hover:bg-[var(--primary-soft-hover)] whitespace-nowrap shrink-0"
                         >
                           {t('claimTicket')}
                         </button>
                       )}
-                    </>
+                    </div>
                   )}
                 </div>
               </div>
@@ -793,7 +796,7 @@ export function TicketDetailDrawer({
                       disabled={loadingTasks}
                       onClick={() => void loadLinkedTasks(ticket.id)}
                       title={t('refreshTasks')}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--fill-button)] text-[var(--text-2)] hd-hover-fill"
+                      className="inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-lg bg-[var(--fill-button)] text-[var(--text-2)] hd-hover-fill shrink-0"
                     >
                       <RefreshCw
                         className={`h-3.5 w-3.5 ${loadingTasks ? 'animate-spin' : ''}`}
@@ -802,9 +805,9 @@ export function TicketDetailDrawer({
                     <button
                       type="button"
                       onClick={() => setLinkModalOpen(true)}
-                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-[var(--primary-soft)] px-2.5 text-xs font-medium text-[var(--primary-text)] hover:bg-[var(--primary-soft-hover)]"
+                      className="inline-flex h-9 md:h-8 items-center gap-1 rounded-lg bg-[var(--primary-soft)] px-3 text-xs font-medium text-[var(--primary-text)] hover:bg-[var(--primary-soft-hover)] whitespace-nowrap shrink-0"
                     >
-                      <Link2 className="h-3.5 w-3.5" />
+                      <Link2 className="h-3.5 w-3.5 shrink-0" />
                       <span>{t('linkExistingTask')}</span>
                     </button>
                   </div>
@@ -960,7 +963,7 @@ export function TicketDetailDrawer({
                         type="button"
                         disabled={csatSaving}
                         onClick={() => void handleSubmitCsat()}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--brand)] px-3.5 text-xs font-medium text-white hd-hover-primary"
+                        className="inline-flex h-10 md:h-8 items-center gap-1.5 rounded-lg bg-[var(--brand)] px-4 text-sm md:text-[13px] font-medium text-white hd-hover-primary whitespace-nowrap shrink-0"
                       >
                         {csatSaving && (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1229,7 +1232,7 @@ export function TicketDetailDrawer({
                         uploading ||
                         (!replyText.trim() && replyFiles.length === 0)
                       }
-                      className={`inline-flex h-8 min-w-[92px] items-center justify-center gap-1.5 rounded-lg px-3.5 text-xs font-medium text-white transition-colors disabled:opacity-50 ${
+                      className={`inline-flex h-10 md:h-8 min-w-[96px] items-center justify-center gap-1.5 rounded-lg px-4 text-sm md:text-[13px] font-medium text-white transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 ${
                         replyMode === 'internal'
                           ? 'bg-amber-600 hover:bg-amber-700'
                           : 'bg-[var(--brand)] hd-hover-primary'

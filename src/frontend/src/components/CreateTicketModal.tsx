@@ -310,14 +310,14 @@ export function CreateTicketModal({
             <button
               type="button"
               onClick={onClose}
-              className="h-9 rounded-lg bg-[var(--fill-button)] px-4 text-sm font-medium text-[var(--text)] hd-hover-fill"
+              className="h-10 md:h-8 rounded-lg bg-[var(--fill-button)] px-4 text-sm md:text-[13px] font-medium text-[var(--text)] hd-hover-fill whitespace-nowrap shrink-0"
             >
               {t('cancel')}
             </button>
             <button
               type="submit"
               disabled={submitting || uploading}
-              className="inline-flex h-9 min-w-[96px] items-center justify-center gap-1.5 rounded-lg bg-[var(--brand)] px-4 text-sm font-medium text-white transition-colors hd-hover-primary disabled:opacity-60"
+              className="inline-flex h-10 md:h-8 min-w-[96px] items-center justify-center gap-1.5 rounded-lg bg-[var(--brand)] px-4 text-sm md:text-[13px] font-medium text-white transition-colors hd-hover-primary disabled:opacity-60 whitespace-nowrap shrink-0"
             >
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
               <span>{submitting ? t('submitting') : t('submit')}</span>

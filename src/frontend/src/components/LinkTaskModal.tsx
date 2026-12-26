@@ -167,7 +167,7 @@ export function LinkTaskModal({
             <button
               type="submit"
               disabled={bindingId !== null || !directId.trim()}
-              className="inline-flex h-10 md:h-8 items-center gap-1 rounded-lg bg-[var(--brand)] px-3.5 text-xs font-medium text-white hd-hover-primary disabled:opacity-50 shrink-0"
+              className="inline-flex h-10 md:h-8 items-center gap-1 rounded-lg bg-[var(--brand)] px-4 text-sm md:text-[13px] font-medium text-white hd-hover-primary disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               <Link2 className="h-3.5 w-3.5" />
               <span>{t('bindBtn')}</span>
@@ -220,7 +220,7 @@ export function LinkTaskModal({
                     type="button"
                     disabled={already || bindingId !== null}
                     onClick={() => void bindTask(tk.id)}
-                    className={`inline-flex h-8 min-w-[64px] items-center justify-center gap-1 rounded-lg px-3 text-xs font-medium shrink-0 ${
+                    className={`inline-flex h-9 md:h-8 min-w-[64px] items-center justify-center gap-1 rounded-lg px-3 text-xs font-medium whitespace-nowrap shrink-0 ${
                       already
                         ? 'bg-[var(--fill)] text-[var(--text-3)]'
                         : 'bg-[var(--primary-soft)] text-[var(--primary-text)] hover:bg-[var(--primary-soft-hover)]'

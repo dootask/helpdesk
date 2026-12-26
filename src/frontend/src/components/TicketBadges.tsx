@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Popover as RadixPopover } from 'radix-ui'
 import {
   AlertTriangle,
@@ -14,6 +14,7 @@ import {
   openUserCardSafe,
   previewDooTaskImages,
   showToast,
+  useResolvedUserAvatar,
 } from '@/lib/dootask'
 import { overlayCollisionPadding } from '@/lib/host-layout'
 import { useLocale } from '@/lib/i18n'
@@ -106,6 +107,25 @@ export function SlaBadge({ sla }: { sla: TicketSlaStatus }) {
   return null
 }
 
+const AVATAR_PALETTE = [
+  'bg-emerald-500/18 text-emerald-700 dark:text-emerald-300',
+  'bg-sky-500/18 text-sky-700 dark:text-sky-300',
+  'bg-violet-500/18 text-violet-700 dark:text-violet-300',
+  'bg-amber-500/18 text-amber-700 dark:text-amber-300',
+  'bg-rose-500/18 text-rose-700 dark:text-rose-300',
+  'bg-teal-500/18 text-teal-700 dark:text-teal-300',
+]
+
+function avatarFallbackColor(userid?: number | null, name?: string): string {
+  let seed = userid && userid > 0 ? userid : 0
+  if (seed === 0 && name) {
+    for (let i = 0; i < name.length; i++) {
+      seed = (seed * 31 + name.charCodeAt(i)) | 0
+    }
+  }
+  return AVATAR_PALETTE[Math.abs(seed) % AVATAR_PALETTE.length]
+}
+
 export function UserChip({
   userid,
   name,
@@ -119,17 +139,28 @@ export function UserChip({
 }) {
   const initial = (name || '?').trim().slice(0, 1).toUpperCase()
   const clickable = Boolean(userid && userid > 0)
+  const resolvedAvatar = useResolvedUserAvatar(userid, avatar)
+  const [imgBroken, setImgBroken] = useState(false)
+
+  useEffect(() => {
+    setImgBroken(false)
+  }, [resolvedAvatar])
+
+  const showImg = Boolean(resolvedAvatar) && !imgBroken
 
   const inner = (
     <>
-      {avatar ? (
+      {showImg ? (
         <img
-          src={avatar}
+          src={resolvedAvatar}
           alt={name}
+          onError={() => setImgBroken(true)}
           className="h-5 w-5 rounded-full object-cover shrink-0"
         />
       ) : (
-        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--primary-soft)] text-[10px] font-semibold text-[var(--primary-text)] shrink-0">
+        <span
+          className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold shrink-0 ${avatarFallbackColor(userid, name)}`}
+        >
           {initial}
         </span>
       )}
@@ -297,7 +328,7 @@ export function UploadButton({
 }) {
   const { t } = useLocale()
   return (
-    <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--fill-button)] px-3 text-xs font-medium text-[var(--text)] transition-colors hd-hover-fill">
+    <label className="inline-flex h-10 md:h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--fill-button)] px-3 text-xs font-medium text-[var(--text)] transition-colors hd-hover-fill whitespace-nowrap shrink-0">
       {uploading ? (
         <ImageIcon className="h-3.5 w-3.5 animate-pulse" />
       ) : (

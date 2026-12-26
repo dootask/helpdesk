@@ -336,7 +336,7 @@ export function PublicTrackPage({ token }: { token: string }) {
                   type="button"
                   disabled={csatSaving}
                   onClick={() => void handleCsat()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--brand)] px-4 text-xs font-medium text-white hd-hover-primary"
+                  className="inline-flex h-10 md:h-8 items-center gap-1.5 rounded-lg bg-[var(--brand)] px-4 text-sm md:text-[13px] font-medium text-white hd-hover-primary whitespace-nowrap shrink-0"
                 >
                   {csatSaving && (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -413,7 +413,7 @@ export function PublicTrackPage({ token }: { token: string }) {
                     uploading ||
                     (!replyText.trim() && replyFiles.length === 0)
                   }
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--brand)] px-4 text-xs font-medium text-white hd-hover-primary disabled:opacity-50"
+                  className="inline-flex h-10 md:h-8 items-center gap-1.5 rounded-lg bg-[var(--brand)] px-4 text-sm md:text-[13px] font-medium text-white hd-hover-primary disabled:opacity-50 whitespace-nowrap shrink-0"
                 >
                   {sending ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />

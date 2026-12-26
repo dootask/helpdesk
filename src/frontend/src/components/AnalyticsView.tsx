@@ -88,17 +88,17 @@ export function AnalyticsView({
         <span className="text-xs text-[var(--text-2)]">
           {t('analyticsTotal')}: {data.totalTickets}
         </span>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={exportingXlsx}
             onClick={() => void handleExportXlsx()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--primary-soft)] px-3 text-xs font-medium text-[var(--primary-text)] hover:bg-[var(--primary-soft-hover)] disabled:opacity-50"
+            className="inline-flex h-9 md:h-8 items-center gap-1.5 rounded-lg bg-[var(--primary-soft)] px-3 text-xs font-medium text-[var(--primary-text)] hover:bg-[var(--primary-soft-hover)] disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             {exportingXlsx ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
             ) : (
-              <FileSpreadsheet className="h-3.5 w-3.5" />
+              <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
             )}
             <span>{exportingXlsx ? t('exporting') : t('exportXlsx')}</span>
           </button>
@@ -106,12 +106,12 @@ export function AnalyticsView({
             type="button"
             disabled={exportingCsv}
             onClick={() => void handleExportCsv()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--fill-button)] px-3 text-xs font-medium text-[var(--text)] hd-hover-fill disabled:opacity-50"
+            className="inline-flex h-9 md:h-8 items-center gap-1.5 rounded-lg bg-[var(--fill-button)] px-3 text-xs font-medium text-[var(--text)] hd-hover-fill disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             {exportingCsv ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
             ) : (
-              <Download className="h-3.5 w-3.5" />
+              <Download className="h-3.5 w-3.5 shrink-0" />
             )}
             <span>{exportingCsv ? t('exporting') : t('exportCsv')}</span>
           </button>

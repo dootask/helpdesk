@@ -204,7 +204,7 @@ export function MergeTicketModal({
             <button
               type="button"
               onClick={onClose}
-              className="h-9 rounded-lg bg-[var(--fill-button)] px-4 text-xs font-medium text-[var(--text)] hd-hover-fill"
+              className="h-10 md:h-8 rounded-lg bg-[var(--fill-button)] px-4 text-sm md:text-[13px] font-medium text-[var(--text)] hd-hover-fill whitespace-nowrap shrink-0"
             >
               {t('cancel')}
             </button>
@@ -212,7 +212,7 @@ export function MergeTicketModal({
               type="button"
               disabled={!selectedTarget || merging}
               onClick={() => void handleConfirmMerge()}
-              className="inline-flex h-9 min-w-[96px] items-center justify-center gap-1.5 rounded-lg bg-[var(--brand)] px-4 text-xs font-medium text-white hd-hover-primary disabled:opacity-50"
+              className="inline-flex h-10 md:h-8 min-w-[96px] items-center justify-center gap-1.5 rounded-lg bg-[var(--brand)] px-4 text-sm md:text-[13px] font-medium text-white hd-hover-primary disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               {merging ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
