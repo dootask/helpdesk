@@ -237,7 +237,7 @@ export function HelpdeskWorkbench() {
     <div className="flex h-dvh flex-col overflow-hidden bg-transparent text-[var(--text)]">
       {/* Immersive Transparent Borderless Top Bar aligned with DooTask capsule */}
       <header className="hd-app-header bg-transparent">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex min-w-0 items-center gap-2">
           <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#84c56a] text-white shrink-0">
             <Headset className="h-4 w-4" />
           </span>
@@ -320,8 +320,8 @@ export function HelpdeskWorkbench() {
 
       {/* Mobile 3-Tab Segmented Pill Rail */}
       {isAgent && (
-        <div className="flex md:hidden items-center px-4 pb-2 bg-transparent shrink-0">
-          <div className="w-full inline-flex items-center gap-0.5 rounded-xl bg-black/[0.05] dark:bg-white/[0.08] p-0.5">
+        <div className="shrink-0 bg-transparent px-4 pt-0 pb-3 md:hidden">
+          <div className="flex w-full items-center gap-0.5 rounded-xl bg-black/[0.05] dark:bg-white/[0.08] p-0.5">
             {(
               [
                 { key: 'workbench', label: t('tabWorkbench'), icon: Inbox },
@@ -351,8 +351,8 @@ export function HelpdeskWorkbench() {
         </div>
       )}
 
-      {/* Main Scrollable Content: exact 16px top spacing (pt-4) below header */}
-      <main className="flex-1 overflow-y-auto px-4 pt-4 pb-4 md:px-6">
+      {/* Main Scrollable Content: mobile pt-0 (12px from header/tabs), desktop md:pt-4 (16px from header) */}
+      <main className="flex-1 overflow-y-auto px-4 pt-0 pb-4 md:px-6 md:pt-4">
         {booting ? (
           <div className="flex py-24 items-center justify-center">
             <Loader2 className="h-6 w-6 animate-spin text-[var(--brand)]" />
