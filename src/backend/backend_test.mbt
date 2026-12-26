@@ -130,7 +130,7 @@ async fn with_test_server(
     agent_user_ids,
     skip_seed,
     dev_bypass_auth: false,
-    version: "0.4.0",
+    version: @helpdesk_server.APP_VERSION,
   }
   let app = @helpdesk_server.AppState::init(config)
   defer app.close()

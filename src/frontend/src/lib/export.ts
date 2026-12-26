@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx'
 import type { Ticket, TicketPriority, TicketStatus } from '@/lib/types'
 
 function displayWidth(val: unknown): number {
@@ -50,7 +49,10 @@ const SLA_LABEL: Record<string, string> = {
  * - 工作表 2「队列统计汇总」
  * 自动按中英文字符宽度计算 !cols 列宽。
  */
-export function buildTicketsXlsxBase64(tickets: Array<Ticket>): string {
+export async function buildTicketsXlsxBase64(
+  tickets: Array<Ticket>,
+): Promise<string> {
+  const XLSX = await import('xlsx')
   const detailAoa: Array<Array<string | number>> = [
     [
       '工单号',

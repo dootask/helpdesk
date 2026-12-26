@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { Popover as RadixPopover } from 'radix-ui'
 import {
   BarChart3,
@@ -15,11 +15,7 @@ import {
   Settings,
   SlidersHorizontal,
 } from 'lucide-react'
-import { AnalyticsView } from '@/components/AnalyticsView'
 import { AppSelect } from '@/components/AppSelect'
-import { CreateTicketModal } from '@/components/CreateTicketModal'
-import { PortalShareModal } from '@/components/PortalShareModal'
-import { SettingsView } from '@/components/SettingsView'
 import {
   PriorityBadge,
   SlaBadge,
@@ -27,9 +23,8 @@ import {
   TruncatedTitle,
   UserChip,
 } from '@/components/TicketBadges'
-import { TicketDetailDrawer } from '@/components/TicketDetailDrawer'
 import { ApiError, fetchMe, fetchTickets } from '@/lib/api'
-import { showToast, useDooTask } from '@/lib/dootask'
+import { getAppTokenSafe, showToast } from '@/lib/dootask'
 import { overlayCollisionPadding } from '@/lib/host-layout'
 import { useLocale } from '@/lib/i18n'
 import type {
@@ -46,6 +41,40 @@ import type {
   TicketView,
 } from '@/lib/types'
 
+const AnalyticsView = lazy(() =>
+  import('@/components/AnalyticsView').then((m) => ({
+    default: m.AnalyticsView,
+  })),
+)
+const SettingsView = lazy(() =>
+  import('@/components/SettingsView').then((m) => ({
+    default: m.SettingsView,
+  })),
+)
+const TicketDetailDrawer = lazy(() =>
+  import('@/components/TicketDetailDrawer').then((m) => ({
+    default: m.TicketDetailDrawer,
+  })),
+)
+const CreateTicketModal = lazy(() =>
+  import('@/components/CreateTicketModal').then((m) => ({
+    default: m.CreateTicketModal,
+  })),
+)
+const PortalShareModal = lazy(() =>
+  import('@/components/PortalShareModal').then((m) => ({
+    default: m.PortalShareModal,
+  })),
+)
+
+function TabLoadingFallback() {
+  return (
+    <div className="flex py-20 items-center justify-center">
+      <Loader2 className="h-6 w-6 animate-spin text-[var(--brand)]" />
+    </div>
+  )
+}
+
 type MainTab = 'workbench' | 'analytics' | 'settings'
 
 function formatRelative(iso: string): string {
@@ -60,7 +89,6 @@ function formatRelative(iso: string): string {
 }
 
 export function HelpdeskWorkbench() {
-  const { status: hostStatus } = useDooTask()
   const { t } = useLocale()
 
   const [booting, setBooting] = useState(true)
@@ -108,6 +136,16 @@ export function HelpdeskWorkbench() {
   const [createOpen, setCreateOpen] = useState(false)
   const [portalModalOpen, setPortalModalOpen] = useState(false)
 
+  // 按需挂载懒加载弹窗/抽屉，首次打开后保持挂载以完整保留 useAnimatedPresence 退场动画
+  const [drawerMounted, setDrawerMounted] = useState(false)
+  const [createMounted, setCreateMounted] = useState(false)
+  const [portalModalMounted, setPortalModalMounted] = useState(false)
+  if (selectedTicketId && !drawerMounted) setDrawerMounted(true)
+  if (createOpen && !createMounted) setCreateMounted(true)
+  if (portalModalOpen && !portalModalMounted) setPortalModalMounted(true)
+
+  const initialLoadedKeyRef = useRef<string | null>(null)
+
   // 消费机器人消息卡片跳转参数（ticketId / tab），立即 replaceState 清理防止刷新重复触发
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -128,40 +166,52 @@ export function HelpdeskWorkbench() {
     }
   }, [])
 
+  // 消除串行瀑布：拿到 AppToken 后立即并行发起 /api/me 与首屏 /api/tickets
   useEffect(() => {
-    if (hostStatus === 'loading') return
     let cancelled = false
     setBooting(true)
-    fetchMe()
-      .then((res) => {
+    ;(async () => {
+      try {
+        const token = await getAppTokenSafe()
+        if (cancelled) return
+        const [meRes, ticketsRes] = await Promise.all([
+          fetchMe(token),
+          fetchTickets({}, token).catch(() => null),
+        ])
         if (cancelled) return
         setAuthBlocked(false)
-        setUser(res.user)
-        setQueues(res.queues)
-        setSlaPolicies(res.slaPolicies)
-        setCannedResponses(res.cannedResponses)
-        setFaqs(res.faqs ?? [])
-        setPortalSettings(res.portalSettings)
-        setBotReady(res.botReady)
-        if (!res.user.isAgent) {
-          setView('submitted')
+        setUser(meRes.user)
+        setQueues(meRes.queues)
+        setSlaPolicies(meRes.slaPolicies)
+        setCannedResponses(meRes.cannedResponses)
+        setFaqs(meRes.faqs ?? [])
+        setPortalSettings(meRes.portalSettings)
+        setBotReady(meRes.botReady)
+        const initialView: TicketView = meRes.user.isAgent
+          ? 'all'
+          : 'submitted'
+        setView(initialView)
+        if (ticketsRes) {
+          setTickets(ticketsRes.items)
+          setCounts(ticketsRes.counts)
+          setHasLoadedTickets(true)
+          initialLoadedKeyRef.current = `workbench|${initialView}|all|all|all|`
         }
-      })
-      .catch((err) => {
+      } catch (err) {
         if (cancelled) return
         if (err instanceof ApiError && err.status === 401) {
           setAuthBlocked(true)
         } else {
           void showToast('error', (err as Error).message)
         }
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setBooting(false)
-      })
+      }
+    })()
     return () => {
       cancelled = true
     }
-  }, [hostStatus])
+  }, [])
 
   const loadTickets = useCallback(async () => {
     if (!user) return
@@ -189,10 +239,24 @@ export function HelpdeskWorkbench() {
   }, [user, view, statusFilter, priorityFilter, queueFilter, keyword])
 
   useEffect(() => {
-    if (mainTab === 'workbench' && user) {
-      void loadTickets()
+    if (mainTab !== 'workbench' || !user) return
+    const queryKey = `${mainTab}|${view}|${statusFilter}|${priorityFilter}|${queueFilter}|${keyword}`
+    if (initialLoadedKeyRef.current === queryKey) {
+      initialLoadedKeyRef.current = null
+      return
     }
-  }, [mainTab, user, loadTickets])
+    initialLoadedKeyRef.current = null
+    void loadTickets()
+  }, [
+    mainTab,
+    user,
+    view,
+    statusFilter,
+    priorityFilter,
+    queueFilter,
+    keyword,
+    loadTickets,
+  ])
 
   const activeFilterCount =
     (statusFilter !== 'all' ? 1 : 0) +
@@ -354,8 +418,24 @@ export function HelpdeskWorkbench() {
       {/* Main Scrollable Content: mobile pt-0 (12px from header/tabs), desktop md:pt-4 (16px from header) */}
       <main className="flex-1 overflow-y-auto px-4 pt-0 pb-4 md:px-6 md:pt-4">
         {booting ? (
-          <div className="flex py-24 items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-[var(--brand)]" />
+          <div className="space-y-3.5">
+            <div className="flex items-center gap-2">
+              {[72, 86, 68].map((w) => (
+                <div
+                  key={w}
+                  style={{ width: `${w}px` }}
+                  className="h-8 animate-pulse rounded-full bg-[var(--block)]"
+                />
+              ))}
+            </div>
+            <div className="space-y-2.5">
+              {[1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="h-20 animate-pulse rounded-2xl bg-[var(--block)]"
+                />
+              ))}
+            </div>
           </div>
         ) : authBlocked ? (
           <div className="mx-auto mt-12 max-w-md rounded-2xl bg-[var(--block)] p-6 text-center space-y-3">
@@ -379,24 +459,28 @@ export function HelpdeskWorkbench() {
             </div>
           </div>
         ) : mainTab === 'analytics' && isAgent ? (
-          <AnalyticsView
-            cachedAnalytics={cachedAnalytics}
-            onAnalyticsLoaded={setCachedAnalytics}
-          />
+          <Suspense fallback={<TabLoadingFallback />}>
+            <AnalyticsView
+              cachedAnalytics={cachedAnalytics}
+              onAnalyticsLoaded={setCachedAnalytics}
+            />
+          </Suspense>
         ) : mainTab === 'settings' && isAgent ? (
-          <SettingsView
-            queues={queues}
-            slaPolicies={slaPolicies}
-            cannedResponses={cannedResponses}
-            faqs={faqs}
-            portalSettings={portalSettings}
-            botReady={botReady}
-            onQueuesChange={setQueues}
-            onSlaChange={setSlaPolicies}
-            onCannedChange={setCannedResponses}
-            onFaqsChange={setFaqs}
-            onPortalChange={setPortalSettings}
-          />
+          <Suspense fallback={<TabLoadingFallback />}>
+            <SettingsView
+              queues={queues}
+              slaPolicies={slaPolicies}
+              cannedResponses={cannedResponses}
+              faqs={faqs}
+              portalSettings={portalSettings}
+              botReady={botReady}
+              onQueuesChange={setQueues}
+              onSlaChange={setSlaPolicies}
+              onCannedChange={setCannedResponses}
+              onFaqsChange={setFaqs}
+              onPortalChange={setPortalSettings}
+            />
+          </Suspense>
         ) : (
           <div className="space-y-3.5 hd-safe-bottom">
             {/* View Pills with Vertically Centered Badges */}
@@ -802,51 +886,63 @@ export function HelpdeskWorkbench() {
         )}
       </main>
 
-      <TicketDetailDrawer
-        ticketId={selectedTicketId}
-        user={user}
-        queues={queues}
-        cannedResponses={cannedResponses}
-        faqs={faqs}
-        onClose={() => setSelectedTicketId(null)}
-        onSelectTicket={(tid) => setSelectedTicketId(tid)}
-        onChanged={(updated) => {
-          setTickets((prev) =>
-            prev.map((item) => (item.id === updated.id ? updated : item)),
-          )
-          void loadTickets()
-        }}
-        onDeleted={(deletedId) => {
-          setTickets((prev) => prev.filter((item) => item.id !== deletedId))
-          void loadTickets()
-        }}
-        onFaqUsed={(faqId) => {
-          setFaqs((prev) =>
-            prev.map((f) =>
-              f.id === faqId ? { ...f, usageCount: f.usageCount + 1 } : f,
-            ),
-          )
-        }}
-      />
+      {drawerMounted && (
+        <Suspense fallback={null}>
+          <TicketDetailDrawer
+            ticketId={selectedTicketId}
+            user={user}
+            queues={queues}
+            cannedResponses={cannedResponses}
+            faqs={faqs}
+            onClose={() => setSelectedTicketId(null)}
+            onSelectTicket={(tid) => setSelectedTicketId(tid)}
+            onChanged={(updated) => {
+              setTickets((prev) =>
+                prev.map((item) => (item.id === updated.id ? updated : item)),
+              )
+              void loadTickets()
+            }}
+            onDeleted={(deletedId) => {
+              setTickets((prev) => prev.filter((item) => item.id !== deletedId))
+              void loadTickets()
+            }}
+            onFaqUsed={(faqId) => {
+              setFaqs((prev) =>
+                prev.map((f) =>
+                  f.id === faqId ? { ...f, usageCount: f.usageCount + 1 } : f,
+                ),
+              )
+            }}
+          />
+        </Suspense>
+      )}
 
-      <CreateTicketModal
-        open={createOpen}
-        queues={queues}
-        onClose={() => setCreateOpen(false)}
-        onCreated={(created) => {
-          void loadTickets()
-          setSelectedTicketId(created.id)
-        }}
-      />
+      {createMounted && (
+        <Suspense fallback={null}>
+          <CreateTicketModal
+            open={createOpen}
+            queues={queues}
+            onClose={() => setCreateOpen(false)}
+            onCreated={(created) => {
+              void loadTickets()
+              setSelectedTicketId(created.id)
+            }}
+          />
+        </Suspense>
+      )}
 
-      <PortalShareModal
-        open={portalModalOpen}
-        portalSettings={portalSettings}
-        queues={queues}
-        isAgent={isAgent}
-        onClose={() => setPortalModalOpen(false)}
-        onUpdated={setPortalSettings}
-      />
+      {portalModalMounted && (
+        <Suspense fallback={null}>
+          <PortalShareModal
+            open={portalModalOpen}
+            portalSettings={portalSettings}
+            queues={queues}
+            isAgent={isAgent}
+            onClose={() => setPortalModalOpen(false)}
+            onUpdated={setPortalSettings}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

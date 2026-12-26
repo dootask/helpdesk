@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import QRCode from 'qrcode'
 import { Check, Code2, Copy, ExternalLink, QrCode, X } from 'lucide-react'
 import { AppSelect } from '@/components/AppSelect'
 import { savePortalSettingsApi } from '@/lib/api'
@@ -70,7 +69,11 @@ export function PortalShareModal({
   useEffect(() => {
     if (!open) return
     let cancelled = false
-    QRCode.toDataURL(portalUrl, { width: 200, margin: 1 })
+    import('qrcode')
+      .then((mod) => {
+        const qr = mod.default ?? mod
+        return qr.toDataURL(portalUrl, { width: 200, margin: 1 })
+      })
       .then((url) => {
         if (!cancelled) setQrUrl(url)
       })

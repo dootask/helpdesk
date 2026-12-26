@@ -1,5 +1,4 @@
 import { downloadDooTaskFile, getAppTokenSafe } from '@/lib/dootask'
-import { buildTicketsXlsxBase64 } from '@/lib/export'
 import type {
   AnalyticsSummary,
   AuthUser,
@@ -42,11 +41,13 @@ async function apiFetch<T>(
     body?: unknown
     formData?: FormData
     public?: boolean
+    token?: string | null
   },
 ): Promise<T> {
   const headers: Record<string, string> = {}
   if (!options?.public) {
-    const token = await getAppTokenSafe()
+    const token =
+      options?.token !== undefined ? options.token : await getAppTokenSafe()
     if (token) headers.Authorization = `Bearer ${token}`
   }
   if (options?.body !== undefined && !options.formData) {
@@ -85,17 +86,20 @@ export interface MeResponse {
   botReady: boolean
 }
 
-export function fetchMe(): Promise<MeResponse> {
-  return apiFetch<MeResponse>('/me')
+export function fetchMe(token?: string | null): Promise<MeResponse> {
+  return apiFetch<MeResponse>('/me', token !== undefined ? { token } : undefined)
 }
 
-export function fetchTickets(params: {
-  view?: TicketView
-  status?: TicketStatus | 'all'
-  priority?: TicketPriority | 'all'
-  queueId?: string
-  keyword?: string
-}): Promise<{
+export function fetchTickets(
+  params: {
+    view?: TicketView
+    status?: TicketStatus | 'all'
+    priority?: TicketPriority | 'all'
+    queueId?: string
+    keyword?: string
+  },
+  token?: string | null,
+): Promise<{
   items: Array<Ticket>
   total: number
   counts: {
@@ -115,7 +119,10 @@ export function fetchTickets(params: {
     qs.set('queueId', params.queueId)
   if (params.keyword?.trim()) qs.set('keyword', params.keyword.trim())
   const q = qs.toString()
-  return apiFetch(`/tickets${q ? `?${q}` : ''}`)
+  return apiFetch(
+    `/tickets${q ? `?${q}` : ''}`,
+    token !== undefined ? { token } : undefined,
+  )
 }
 
 export function createInternalTicket(body: {
@@ -210,8 +217,11 @@ export async function exportTicketsXlsx(params: {
   queueId?: string
   keyword?: string
 }): Promise<{ count: number }> {
-  const { items } = await fetchTickets(params)
-  const contentBase64 = buildTicketsXlsxBase64(items)
+  const [{ items }, { buildTicketsXlsxBase64 }] = await Promise.all([
+    fetchTickets(params),
+    import('@/lib/export'),
+  ])
+  const contentBase64 = await buildTicketsXlsxBase64(items)
   const dateStr = new Date().toISOString().slice(0, 10)
   const filename = `helpdesk-tickets-${dateStr}.xlsx`
   const res = await apiFetch<{ url: string; filename: string }>('/exports', {

@@ -1,12 +1,22 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Toaster } from 'sonner'
 import { DooTaskProvider, useDooTask } from '@/lib/dootask'
 import { LocaleProvider } from '@/lib/i18n'
 import { HelpdeskWorkbench } from '@/pages/HelpdeskWorkbench'
-import { PublicPortalPage } from '@/pages/PublicPortalPage'
-import { PublicTrackPage } from '@/pages/PublicTrackPage'
 import '@/styles.css'
+
+const PublicPortalPage = lazy(() =>
+  import('@/pages/PublicPortalPage').then((m) => ({
+    default: m.PublicPortalPage,
+  })),
+)
+
+const PublicTrackPage = lazy(() =>
+  import('@/pages/PublicTrackPage').then((m) => ({
+    default: m.PublicTrackPage,
+  })),
+)
 
 type ResolvedRoute =
   | { kind: 'workbench' }
@@ -53,9 +63,13 @@ function RootApp() {
     <LocaleProvider>
       <DooTaskProvider skipHost={isPublicPage}>
         {route.kind === 'portal' ? (
-          <PublicPortalPage />
+          <Suspense fallback={null}>
+            <PublicPortalPage />
+          </Suspense>
         ) : route.kind === 'track' ? (
-          <PublicTrackPage token={route.token} />
+          <Suspense fallback={null}>
+            <PublicTrackPage token={route.token} />
+          </Suspense>
         ) : (
           <HelpdeskWorkbench />
         )}

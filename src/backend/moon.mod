@@ -1,6 +1,6 @@
 name = "dootask/helpdesk_server"
 
-version = "0.4.0"
+version = "0.4.1"
 
 description = "MoonBit 1.0 Native backend server for DooTask Helpdesk"
 
