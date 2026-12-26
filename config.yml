@@ -2,8 +2,8 @@ name:
   en: Helpdesk
   zh: 工单中心
 description:
-  en: Enterprise helpdesk and ticketing center with SLA policies, bot alerts, internal notes, public self-service portal, CSAT ratings, analytics, and one-click DooTask task conversion.
-  zh: 企业级工单中心与支持台，支持多队列分配、双轨公开回复与内部备注、对外免登录自助提单与进度查询、SLA 预警/超时机器人告警、满意度评价、统计看板及一键转 DooTask 任务。
+  en: Enterprise helpdesk with self-service portal, SLA alerts, internal notes, CSAT ratings, and task handoff.
+  zh: 企业工单与客户支持台，支持自助提单、时效预警、内部备注及一键转任务。
 author: kuaifan
 website: https://www.dootask.com/
 github: https://github.com/dootask/helpdesk

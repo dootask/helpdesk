@@ -302,7 +302,7 @@ export function HelpdeskWorkbench() {
       {/* Immersive Transparent Borderless Top Bar aligned with DooTask capsule */}
       <header className="hd-app-header bg-transparent">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#84c56a] text-white shrink-0">
+          <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-white shrink-0 shadow-xs" style={{ backgroundColor: '#3998B8' }}>
             <Headset className="h-4 w-4" />
           </span>
           <h1 className="truncate text-[15px] font-semibold tracking-tight text-[var(--text)]">
