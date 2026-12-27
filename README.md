@@ -3,7 +3,10 @@
 Centralize IT support, workplace requests, and customer inquiries with clear queues, SLA tracking, and satisfaction feedback.
 
 <!-- github-only-start -->
-![Helpdesk & Ticketing Preview](docs/preview.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/preview_dark.png">
+  <img alt="Helpdesk & Ticketing Preview" src="docs/preview.png">
+</picture>
 <!-- github-only-end -->
 
 ## Key Features

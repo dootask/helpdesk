@@ -3,7 +3,10 @@
 统一承接 IT 运维、行政报修与外部客户咨询，提供清晰的分配流转、时效预警与满意度回访闭环。
 
 <!-- github-only-start -->
-![工单中心界面预览](docs/preview.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/preview_dark.png">
+  <img alt="工单中心界面预览" src="docs/preview.png">
+</picture>
 <!-- github-only-end -->
 
 ## 核心功能
