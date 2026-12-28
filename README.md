@@ -15,7 +15,7 @@ Bring internal IT requests, workplace fixes, and external customer support into 
 - **Smart Queue Routing & Duplicate Merging**: Split requests by queue with manual pickup, round-robin, or least-busy auto-assignment and instant bot notifications. Duplicate submissions merge cleanly into a primary ticket with two-way links and an internal summary.
 - **Public Replies Separated from Internal Notes**: Customer-facing replies and amber-highlighted internal notes live on strictly separated tracks—internal notes are never visible to external clients or standard requesters, eliminating accidental leaks. Agents can also drop in canned replies or FAQ articles in one click.
 - **Proactive SLA Warnings**: Configure first-response and resolution targets by priority (P0–P3). Automated checks send bot nudges when 20% of the window remains and alert again on breach.
-- **Engineering Task Handoff & CSAT Analytics**: Escalate tough tickets into new DooTask tasks—or link existing ones—to watch delivery status right inside the ticket. Collect 1–5 star ratings after resolution, review SLA compliance and agent workload in Analytics, and export spreadsheets anytime.
+- **Engineering Task Handoff & CSAT Analytics**: Escalate tough tickets into new workspace tasks—or link existing ones—to watch delivery status right inside the ticket. Collect 1–5 star ratings after resolution, review SLA compliance and agent workload in Analytics, and export spreadsheets anytime.
 
 ## Ideal For
 
@@ -25,9 +25,9 @@ Bring internal IT requests, workplace fixes, and external customer support into 
 
 ## Quick Start
 
-1. Open **Helpdesk** from the DooTask Apps menu, and set up queues, auto-assignment rules, SLA targets, and public FAQs in **Settings**.
+1. Open **Helpdesk** from your workspace Apps menu, and set up queues, auto-assignment rules, SLA targets, and public FAQs in **Settings**.
 2. Click **Public Portal** in the top bar to copy the link or QR code for external customers; internal teammates submit directly in **Workbench**.
-3. Agents reply publicly to requesters, discuss privately in internal notes, and escalate complex bugs into DooTask tasks from the ticket drawer.
+3. Agents reply publicly to requesters, discuss privately in internal notes, and escalate complex bugs into workspace tasks from the ticket drawer.
 
 <!-- github-only-start -->
 ---

@@ -102,6 +102,7 @@ export function PublicTrackPage({ token }: { token: string }) {
     const emit = () => {
       const height = Math.ceil(el.getBoundingClientRect().height)
       if (height > 0) {
+        postParentMessage({ type: 'helpdesk:resize', height })
         postParentMessage({ type: 'dootask:helpdesk:resize', height })
       }
     }

@@ -1,7 +1,7 @@
 require_version:
   version: ">= 1.11.0"
   reason:
-    en: "Requires DooTask 1.11.0+ app window and app token support"
+    en: "Requires host platform 1.11.0+ app window and app token support"
     zh: "需要主程序 1.11.0+ 应用窗口和应用令牌支持"
 
 permissions:
@@ -24,8 +24,8 @@ fields:
       en: Select users who can handle all tickets and manage SLA rules
       zh: 选择可受理全部工单及管理分类与 SLA 规则的成员
     description:
-      en: Leave empty to let DooTask system administrators act as agents. Regular members can submit and track their own tickets.
-      zh: 留空时默认所有 DooTask 系统管理员为坐席；普通成员可提交内部工单并查看自己提交的工单；修改后需重启应用生效
+      en: Leave empty to let workspace system administrators act as agents. Regular members can submit and track their own tickets.
+      zh: 留空时默认所有系统管理员为坐席；普通成员可提交内部工单并查看自己提交的工单；修改后需重启应用生效
     type: user_select
   - name: HELPDESK_SKIP_SEED
     label:

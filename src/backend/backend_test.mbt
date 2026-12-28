@@ -860,6 +860,16 @@ async test "analytics trend7d uses real UTC dates (never 1970-) and counts today
     let current_year = today_utc[:4].to_owned()
     assert_false(today_utc.has_prefix("1970-"))
 
+    // Ensure at least one ticket is created on the current UTC day (avoids midnight UTC boundary flakiness with seeded -25m tickets)
+    let (cr, _) = @http.post(
+      "\{base}/api/public/portal",
+      @utf8.encode(
+        "{\"title\":\"今日趋势测试工单\",\"description\":\"验证今日工单统计\",\"queueId\":\"q_tech\",\"priority\":\"normal\",\"requesterName\":\"访客\",\"requesterEmail\":\"trend@example.com\"}",
+      ),
+      headers=json_headers(),
+    )
+    assert_eq(cr.code, 201)
+
     let (r, b) = @http.get(
       "\{base}/api/analytics",
       headers=bearer_headers("agent-token"),

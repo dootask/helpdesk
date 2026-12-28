@@ -1438,7 +1438,7 @@ pub async fn AppState::handle_request(
           if task_id <= 0 {
             raise @plugin_kit.BadRequest(
               "BAD_REQUEST",
-              "请输入有效的 DooTask 任务 ID",
+              "请输入有效的任务 ID",
             )
           }
           let live = match
@@ -1446,7 +1446,7 @@ pub async fn AppState::handle_request(
             Some(l) => l
             None =>
               raise @plugin_kit.NotFound(
-                "未找到该 DooTask 任务或当前账号无访问权限",
+                "未找到该任务或当前账号无访问权限",
               )
           }
           let (link, created) = self.store.link_ticket_task(
@@ -1465,7 +1465,7 @@ pub async fn AppState::handle_request(
               Some(user.userid),
               user.nickname,
               author_avatar=user.avatar,
-              "关联了 DooTask 研发任务 #\{live.id} \{live.name}",
+              "关联了研发任务 #\{live.id} \{live.name}",
             )
           }
           let enriched : EnrichedTicketTaskLink = {

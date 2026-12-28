@@ -133,6 +133,7 @@ export function PublicPortalPage() {
     const emit = () => {
       const height = Math.ceil(el.getBoundingClientRect().height)
       if (height > 0) {
+        postParentMessage({ type: 'helpdesk:resize', height })
         postParentMessage({ type: 'dootask:helpdesk:resize', height })
       }
     }
@@ -183,6 +184,11 @@ export function PublicPortalPage() {
       setDescription('')
       setAttachments([])
       if (embedParams.embed) {
+        postParentMessage({
+          type: 'helpdesk:faq_deflected',
+          faqId: faq.id,
+          title: faq.title,
+        })
         postParentMessage({
           type: 'dootask:helpdesk:faq_deflected',
           faqId: faq.id,
@@ -256,6 +262,12 @@ export function PublicPortalPage() {
       const fullTrackUrl = `${res.trackUrl}${forwardQs}`
       setReceipt({ ...res, trackUrl: fullTrackUrl })
       if (embedParams.embed) {
+        postParentMessage({
+          type: 'helpdesk:submitted',
+          ticketNo: res.ticketNo,
+          trackToken: res.trackToken,
+          trackUrl: fullTrackUrl,
+        })
         postParentMessage({
           type: 'dootask:helpdesk:submitted',
           ticketNo: res.ticketNo,

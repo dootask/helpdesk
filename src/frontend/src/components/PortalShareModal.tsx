@@ -328,7 +328,7 @@ export function PortalShareModal({
                 </code>
                 {t('embedResizeHintMid')}{' '}
                 <code className="font-mono">
-                  e.data.type === &apos;dootask:helpdesk:resize&apos;
+                  e.data.type === &apos;helpdesk:resize&apos;
                 </code>{' '}
                 {t('embedResizeHintMid2')}{' '}
                 <code className="font-mono">

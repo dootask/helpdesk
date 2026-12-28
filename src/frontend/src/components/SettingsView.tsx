@@ -260,7 +260,7 @@ export function SettingsView({
       max: 20,
     })
     if (!picked) {
-      await showToast('info', '请在 DooTask 客户端内使用选人组件')
+      await showToast('info', '请在工作台应用内使用选人组件')
       return
     }
     const nextIds = picked.map((u) => u.userid)
@@ -382,7 +382,7 @@ export function SettingsView({
       await showToast(
         res.sent ? 'success' : 'info',
         res.sent
-          ? '测试告警已发送至 DooTask 对话'
+          ? '测试告警已发送至消息对话'
           : '本地独立模式未连接主程序机器人',
       )
     } catch (err) {
